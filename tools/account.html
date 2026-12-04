@@ -12,7 +12,8 @@
 
         .panel {
             background: var(--c-surface);
-            border: 1px solid var(--c-line);
+            border: 1px solid var(--c-line-2);
+            border-top: 3px solid var(--c-ink);
             border-radius: var(--r-lg);
         }
         .panel-sec { padding: 18px 20px; }
@@ -45,11 +46,11 @@
             border-radius: var(--r);
             cursor: pointer;
             font-size: 14px;
-            font-weight: 500;
+            font-weight: 700;
             transition: background .15s, color .15s, border-color .15s;
             white-space: nowrap;
         }
-        button:hover { background: var(--c-ink-2); }
+        button:hover { background: var(--c-accent); border-color: var(--c-accent); }
 
         .hint { margin-top: 8px; font-size: 12px; color: var(--c-muted); }
         .hint code { font-family: var(--f-mono); color: var(--c-accent); }
@@ -78,7 +79,7 @@
             padding: 8px 14px;
             font-size: 13px;
         }
-        .copy-btn:hover { background: var(--c-bg); }
+        .copy-btn:hover { background: var(--c-ink); color: var(--c-surface); border-color: var(--c-ink); }
         .copy-btn.is-done { background: var(--c-ok); border-color: var(--c-ok); color: var(--c-surface); }
 
         .group-gap { height: 10px; }

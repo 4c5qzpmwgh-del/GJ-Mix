@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="../assets/theme.css">
   <style>
     textarea, pre { font-family: var(--f-mono); }
+    .bg-white.border-slate-200 { border-color: #A3A097; }
+    h2, h3 { font-weight: 800 !important; }
     .tab-seg { display: inline-flex; border: 1px solid var(--c-line-2); border-radius: var(--r); padding: 2px; background: var(--c-surface-2); gap: 2px; }
     .step-fade-in {
       animation: fadeIn 0.25s ease-out forwards;
@@ -29,10 +31,10 @@
         <p>排查 SOP 决策导航与公版话术自动生成器</p>
       </div>
       <nav class="tab-seg" role="tablist">
-        <button id="tab-btn-wizard" onclick="switchMainTab('wizard')" role="tab" aria-selected="true" class="px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white">
+        <button id="tab-btn-wizard" onclick="switchMainTab('wizard')" role="tab" aria-selected="true" class="px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white">
           <span class="font-mono text-[10px] opacity-60">A</span><span>交互式排查导航与公版生成</span>
         </button>
-        <button id="tab-btn-reference" onclick="switchMainTab('reference')" role="tab" aria-selected="false" class="px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900">
+        <button id="tab-btn-reference" onclick="switchMainTab('reference')" role="tab" aria-selected="false" class="px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900">
           <span class="font-mono text-[10px] opacity-60">B</span><span>完整流程与公版参考手册</span>
         </button>
       </nav>
@@ -1180,13 +1182,13 @@ SS 抢庄系列深受玩家喜爱，因其能频繁开出大输赢的规则，�
       if (tabName === 'wizard') {
         wizardPanel.classList.remove('hidden');
         refPanel.classList.add('hidden');
-        btnWizard.className = 'px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white';
-        btnRef.className = 'px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900';
+        btnWizard.className = 'px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white';
+        btnRef.className = 'px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900';
       } else {
         wizardPanel.classList.add('hidden');
         refPanel.classList.remove('hidden');
-        btnRef.className = 'px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white';
-        btnWizard.className = 'px-3.5 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900';
+        btnRef.className = 'px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 bg-slate-900 text-white';
+        btnWizard.className = 'px-3.5 py-1.5 text-sm font-bold rounded-md transition-colors flex items-center gap-2 text-slate-500 hover:text-slate-900';
       }
     }
 

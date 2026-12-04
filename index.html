@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GJ 运营工具台</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231C1B18'/%3E%3Crect x='20' y='8' width='4' height='4' fill='%23C2531F'/%3E%3Cpath d='M8 9h8v3h-5v8h5v-4h-3v-3h6v10H8z' fill='%23FFFDF9'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E4570F'/%3E%3Cpath d='M8 9h10v3h-7v8h5v-4h-3v-3h6v10H8z' fill='%23111111'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="assets/theme.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,21 +19,21 @@
       align-items: stretch;
       gap: 28px;
       padding: 0 20px;
-      background: var(--c-surface);
-      border-bottom: 1px solid var(--c-line);
+      background: #111111;
+      border-bottom: 3px solid var(--c-accent);
       position: relative;
       z-index: 2;
     }
 
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--c-ink); flex: none; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #F9F8F4; flex: none; }
     .brand-mark {
-      width: 26px; height: 26px; border-radius: 5px; background: var(--c-ink);
+      width: 28px; height: 28px; border-radius: 0; background: var(--c-accent);
       position: relative; display: grid; place-items: center;
-      font-family: var(--f-mono); font-size: 11px; font-weight: 700; color: var(--c-surface); letter-spacing: -0.04em;
+      font-family: var(--f-mono); font-size: 11px; font-weight: 700; color: #111; letter-spacing: -0.04em;
     }
-    .brand-mark::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; background: var(--c-accent); }
-    .brand-name { font-size: 14px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; }
-    .brand-sub { font-family: var(--f-mono); font-size: 10px; letter-spacing: .1em; color: var(--c-muted); text-transform: uppercase; display: block; margin-top: 1px; }
+    
+    .brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.005em; white-space: nowrap; }
+    .brand-sub { font-family: var(--f-mono); font-size: 10px; letter-spacing: .1em; color: #8F8C84; text-transform: uppercase; display: block; margin-top: 1px; }
 
     /* ---------- 导航 ---------- */
     .nav { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
@@ -43,35 +43,35 @@
       display: flex; align-items: center; gap: 8px;
       padding: 0 14px;
       text-decoration: none;
-      color: var(--c-muted);
+      color: #A3A097;
       font-size: 13.5px;
-      font-weight: 500;
+      font-weight: 700;
       white-space: nowrap;
       transition: color .15s, background-color .15s;
     }
-    .nav a:hover { color: var(--c-ink); background: var(--c-surface-2); }
-    .nav a .no { font-family: var(--f-mono); font-size: 10.5px; color: var(--c-faint); }
+    .nav a:hover { color: #F9F8F4; background: #1E1E1D; }
+    .nav a .no { font-family: var(--f-mono); font-size: 10.5px; color: #65635D; }
     .nav a .tag {
       font-family: var(--f-mono); font-size: 10px; letter-spacing: .04em;
-      border: 1px solid var(--c-line-2); color: var(--c-muted); border-radius: 3px; padding: 0 4px; line-height: 16px;
+      border: 1px solid #3B3A36; color: #8F8C84; border-radius: 0; padding: 0 4px; line-height: 16px;
     }
-    .nav a[aria-current="page"] { color: var(--c-ink); }
+    .nav a[aria-current="page"] { color: #F9F8F4; background: #1E1E1D; }
     .nav a[aria-current="page"] .no { color: var(--c-accent); }
     .nav a[aria-current="page"]::after {
-      content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; background: var(--c-ink);
+      content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: #F9F8F4;
     }
 
     /* ---------- 右侧状态 ---------- */
     .meta { display: flex; align-items: center; gap: 16px; flex: none; }
-    .clock { font-family: var(--f-mono); font-size: 12px; color: var(--c-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .clock .tz { color: var(--c-muted); margin-left: 6px; }
-    .clock .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #517B56; margin-right: 8px; vertical-align: 1px; }
+    .clock { font-family: var(--f-mono); font-size: 12px; color: #ECEAE3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .clock .tz { color: #8F8C84; margin-left: 6px; }
+    .clock .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #4CAF50; border-radius: 0; margin-right: 8px; vertical-align: 1px; }
     .ext {
-      font-family: var(--f-mono); font-size: 11px; color: var(--c-ink-2); text-decoration: none;
-      border: 1px solid var(--c-line-2); border-radius: 4px; padding: 4px 8px; white-space: nowrap;
+      font-family: var(--f-mono); font-size: 11px; font-weight: 700; color: #ECEAE3; text-decoration: none;
+      border: 1px solid #3B3A36; border-radius: 0; padding: 4px 8px; white-space: nowrap;
       transition: border-color .15s, color .15s;
     }
-    .ext:hover { border-color: var(--c-ink); color: var(--c-ink); }
+    .ext:hover { border-color: var(--c-accent); color: #111; background: var(--c-accent); }
 
     /* ---------- 工作区 ---------- */
     .stage { flex: 1; position: relative; min-height: 0; background: var(--c-bg); }

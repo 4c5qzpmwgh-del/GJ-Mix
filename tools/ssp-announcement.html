@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="../assets/tailwind.css">
     <link rel="stylesheet" href="../assets/theme.css">
     <style>
-        .card { background: var(--c-surface); border-radius: var(--r-lg); border-color: var(--c-line) !important; }
-        .sec-label { display:flex; align-items:center; gap:8px; font-size: 13px; font-weight: 600; color: var(--c-ink); margin-bottom: 10px; }
-        .sec-label .n { font-family: var(--f-mono); font-size: 11px; color: var(--c-accent); }
+        .card { background: var(--c-surface); border-radius: var(--r-lg); border-color: var(--c-line-2) !important; border-top: 3px solid var(--c-ink) !important; }
+        .sec-label { display:flex; align-items:center; gap:8px; font-size: 14px; font-weight: 800; color: var(--c-ink); margin-bottom: 10px; }
+        .sec-label .n { font-family: var(--f-mono); font-size: 11px; font-weight: 700; color: var(--c-surface); background: var(--c-accent); padding: 1px 5px; }
         .cat-checkbox { display: none; }
         .cat-label {
             display: inline-flex; align-items: center; justify-content: center;
@@ -17,7 +17,8 @@
             font-size: 13px; color: var(--c-ink-2); background-color: var(--c-surface);
             cursor: pointer; transition: all 0.2s ease; user-select: none;
         }
-        .cat-label:hover { border-color: var(--c-ink); color: var(--c-ink); }
+        .cat-label:hover { border-color: var(--c-ink); color: var(--c-ink); background: var(--c-surface-2); }
+        .cat-label { font-weight: 600; }
         .cat-checkbox:checked + .cat-label {
             background-color: var(--c-ink); border-color: var(--c-ink); color: var(--c-surface);
         }
@@ -25,7 +26,7 @@
         /* 模式切换：分段控制器 */
         .mode-seg { display: inline-flex; border: 1px solid var(--c-line-2); border-radius: var(--r); padding: 2px; background: var(--c-surface-2); gap: 2px; flex-wrap: wrap; }
         .mode-btn {
-            border-radius: 4px; font-size: 13px; font-weight: 500; padding: 6px 14px;
+            border-radius: 0; font-size: 13px; font-weight: 700; padding: 7px 14px;
             border: 0 !important; background: transparent !important; color: var(--c-muted) !important;
             transition: background .15s, color .15s; cursor: pointer;
         }
@@ -186,7 +187,7 @@
                 <div class="card p-6 border border-slate-100 sticky top-6">
                     <div class="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
                         <span class="t-eyebrow flex items-center gap-2"><span class="inline-block w-1.5 h-1.5 bg-indigo-600"></span>Preview · 公告预览</span>
-                        <button onclick="copyText()" id="copyBtn" class="bg-slate-900 hover:bg-slate-700 text-white font-medium px-4 py-2 rounded-lg text-sm transition">
+                        <button onclick="copyText()" id="copyBtn" class="bg-slate-900 hover:bg-indigo-600 text-white font-bold px-4 py-2 rounded-lg text-sm transition">
                             複製全文
                         </button>
                     </div>

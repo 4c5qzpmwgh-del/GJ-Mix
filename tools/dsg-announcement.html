@@ -86,7 +86,7 @@
       justify-content: center;
       gap: 6px;
       padding: 8px 14px;
-      border-radius: 7px;
+      border-radius: var(--r);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
@@ -147,7 +147,7 @@
       gap: 8px;
       padding: 7px 16px;
       border: none;
-      border-radius: 4px;
+      border-radius: var(--r);
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
@@ -178,7 +178,7 @@
     .url-fetch-box {
       background: var(--c-surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r);
       padding: 14px;
       margin-bottom: 16px;
     }
@@ -380,7 +380,7 @@
       width: 100%;
       padding: 9px 34px 9px 12px;
       border: 1px solid var(--border);
-      border-radius: 7px;
+      border-radius: var(--r);
       font-size: 14px;
       outline: none;
       transition: border-color 0.15s;
@@ -415,7 +415,7 @@
       align-items: center;
       background: var(--c-surface-2);
       padding: 10px 14px;
-      border-radius: 8px;
+      border-radius: var(--r);
       border: 1px solid var(--border);
       margin-bottom: 12px;
       flex-wrap: wrap;
@@ -448,7 +448,7 @@
       gap: 8px;
       padding: 10px 12px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r);
       cursor: pointer;
       transition: all 0.15s ease;
       background: var(--c-surface);
@@ -498,7 +498,7 @@
     .tag {
       font-size: 11px;
       padding: 1px 6px;
-      border-radius: 4px;
+      border-radius: var(--r);
       background: var(--c-bg);
       color: var(--c-ink-2);
     }
@@ -523,14 +523,14 @@
       gap: 8px;
       background: var(--c-bg);
       padding: 4px;
-      border-radius: 8px;
+      border-radius: var(--r);
       margin-bottom: 14px;
     }
 
     .mode-btn {
       padding: 8px 12px;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--r);
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
@@ -570,7 +570,7 @@
       width: 100%;
       padding: 8px 10px;
       border: 1px solid var(--border);
-      border-radius: 7px;
+      border-radius: var(--r);
       font-size: 13px;
       font-family: inherit;
       outline: none;
@@ -583,7 +583,7 @@
     .time-rule-box {
       background: var(--c-surface-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r);
       padding: 12px;
       margin-bottom: 14px;
     }
@@ -602,7 +602,7 @@
 
     .selected-tags-box {
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r);
       padding: 10px;
       background: var(--c-surface-2);
       max-height: 125px;
@@ -619,7 +619,7 @@
       gap: 5px;
       background: var(--c-surface);
       border: 1px solid var(--c-line-2);
-      border-radius: 6px;
+      border-radius: var(--r);
       padding: 3px 8px;
       font-size: 12px;
       color: var(--text-main);
@@ -644,7 +644,7 @@
       min-height: 310px;
       padding: 14px;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--r);
       font-size: 13px;
       line-height: 1.65;
       font-family: var(--f-mono);
@@ -661,7 +661,7 @@
       background: var(--c-ink);
       color: var(--c-surface);
       padding: 10px 18px;
-      border-radius: 8px;
+      border-radius: var(--r);
       font-size: 13px;
       box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.15);
       opacity: 0;
@@ -680,9 +680,15 @@
     .top-tab-btn .k { font-family: var(--f-mono); font-size: 10px; opacity: .6; }
     .top-tab-btn.active { color: var(--c-surface); }
     header { box-shadow: none; }
-    .header-title h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.005em; }
-    .header-title h1 .ver { font-family: var(--f-mono); font-size: 11px; font-weight: 500; color: var(--c-muted); border: 1px solid var(--c-line-2); border-radius: 3px; padding: 1px 5px; }
-    .card-title { font-size: 14px; }
+    .header-title h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.005em; }
+    .header-title h1 .ver { font-family: var(--f-mono); font-size: 11px; font-weight: 500; color: var(--c-muted); border: 1px solid var(--c-line-2); border-radius: var(--r); padding: 1px 5px; }
+    .card-title { font-size: 15px; font-weight: 800; }
+    .card { border-color: var(--c-line-2); }
+    .card-header { border-bottom: 2px solid var(--c-ink); }
+    .filter-label, .form-group label { color: var(--c-ink); font-weight: 700; }
+    .pill.active { background: var(--c-ink); border-color: var(--c-ink); }
+    .btn-primary { background: var(--c-ink); }
+    .btn-primary:hover { background: var(--c-accent); }
     .card-title .idx { font-family: var(--f-mono); font-size: 11px; color: var(--c-accent); }
     .badge { font-family: var(--f-mono); font-size: 11px; font-weight: 500; color: var(--c-accent-2); }
     .badge-routine { color: var(--c-ok); }
@@ -847,7 +853,7 @@
           <div class="form-row" style="margin-bottom: 8px;">
             <div class="form-group" style="margin-bottom: 0;">
               <label><span>发布时间</span></label>
-              <div style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--c-bg);font-size:13px;color:var(--text-main);font-weight:500;">
+              <div style="padding:8px 10px;border:1px solid var(--border);border-radius: var(--r);background:var(--c-bg);font-size:13px;color:var(--text-main);font-weight:500;">
                 当前发布（自动按 GMT+8 计算）
               </div>
             </div>
