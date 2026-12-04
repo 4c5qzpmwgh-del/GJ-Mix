@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GJ 运营工具台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231C1B18'/%3E%3Crect x='20' y='8' width='4' height='4' fill='%23C2531F'/%3E%3Cpath d='M8 9h8v3h-5v8h5v-4h-3v-3h6v10H8z' fill='%23FFFDF9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/theme.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+
+    /* ---------- 顶栏 ---------- */
+    .bar {
+      flex: none;
+      height: 56px;
+      display: flex;
+      align-items: stretch;
+      gap: 28px;
+      padding: 0 20px;
+      background: var(--c-surface);
+      border-bottom: 1px solid var(--c-line);
+      position: relative;
+      z-index: 2;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--c-ink); flex: none; }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: 5px; background: var(--c-ink);
+      position: relative; display: grid; place-items: center;
+      font-family: var(--f-mono); font-size: 11px; font-weight: 700; color: var(--c-surface); letter-spacing: -0.04em;
+    }
+    .brand-mark::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; background: var(--c-accent); }
+    .brand-name { font-size: 14px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; }
+    .brand-sub { font-family: var(--f-mono); font-size: 10px; letter-spacing: .1em; color: var(--c-muted); text-transform: uppercase; display: block; margin-top: 1px; }
+
+    /* ---------- 导航 ---------- */
+    .nav { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav a {
+      position: relative;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 14px;
+      text-decoration: none;
+      color: var(--c-muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: color .15s, background-color .15s;
+    }
+    .nav a:hover { color: var(--c-ink); background: var(--c-surface-2); }
+    .nav a .no { font-family: var(--f-mono); font-size: 10.5px; color: var(--c-faint); }
+    .nav a .tag {
+      font-family: var(--f-mono); font-size: 10px; letter-spacing: .04em;
+      border: 1px solid var(--c-line-2); color: var(--c-muted); border-radius: 3px; padding: 0 4px; line-height: 16px;
+    }
+    .nav a[aria-current="page"] { color: var(--c-ink); }
+    .nav a[aria-current="page"] .no { color: var(--c-accent); }
+    .nav a[aria-current="page"]::after {
+      content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; background: var(--c-ink);
+    }
+
+    /* ---------- 右侧状态 ---------- */
+    .meta { display: flex; align-items: center; gap: 16px; flex: none; }
+    .clock { font-family: var(--f-mono); font-size: 12px; color: var(--c-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .clock .tz { color: var(--c-muted); margin-left: 6px; }
+    .clock .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #517B56; margin-right: 8px; vertical-align: 1px; }
+    .ext {
+      font-family: var(--f-mono); font-size: 11px; color: var(--c-ink-2); text-decoration: none;
+      border: 1px solid var(--c-line-2); border-radius: 4px; padding: 4px 8px; white-space: nowrap;
+      transition: border-color .15s, color .15s;
+    }
+    .ext:hover { border-color: var(--c-ink); color: var(--c-ink); }
+
+    /* ---------- 工作区 ---------- */
+    .stage { flex: 1; position: relative; min-height: 0; background: var(--c-bg); }
+    .stage iframe {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--c-bg);
+      visibility: hidden;
+    }
+    .stage iframe.on { visibility: visible; }
+
+    .loading {
+      position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+      font-family: var(--f-mono); font-size: 12px; color: var(--c-muted); letter-spacing: .06em;
+      background-image:
+        linear-gradient(var(--c-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--c-line) 1px, transparent 1px);
+      background-size: 32px 32px;
+      background-position: -1px -1px;
+      opacity: .9;
+    }
+    .loading[hidden] { display: none; }
+
+    @media (max-width: 1100px) {
+      .brand-text, .clock .tz { display: none; }
+      .bar { gap: 14px; }
+    }
+    @media (max-width: 720px) {
+      .meta { display: none; }
+      .nav a .tag { display: none; }
+      .bar { padding: 0 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#dsg" aria-label="GJ 运营工具台">
+      <span class="brand-mark">GJ</span>
+      <span class="brand-text">
+        <span class="brand-name">GJ 运营工具台</span>
+        <span class="brand-sub">Ops Console</span>
+      </span>
+    </a>
+
+    <nav class="nav" id="nav" aria-label="工具切换"></nav>
+
+    <div class="meta">
+      <span class="clock" id="clock" title="公告统一使用 GMT+8"><span class="dot"></span><span id="clockText">--:--:--</span><span class="tz">GMT+8</span></span>
+      <a class="ext" id="ext" href="#" target="_blank" rel="noopener" title="在新分页单独打开当前工具">新分页打开 ↗</a>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="loading" id="loading">LOADING…</div>
+  </main>
+
+  <script>
+    // 工具清单：新增工具只需在这里加一行
+    const TOOLS = [
+      { id: 'dsg',     no: '01', name: 'DSG 公告',     tag: 'DSG', src: 'tools/dsg-announcement.html' },
+      { id: 'account', no: '02', name: '账号格式转换', tag: 'DSG', src: 'tools/account.html' },
+      { id: 'ssp',     no: '03', name: 'SSP 公告',     tag: 'SSP', src: 'tools/ssp-announcement.html' },
+      { id: 'sop',     no: '04', name: '单一玩家排查', tag: 'SSP', src: 'tools/troubleshoot.html' },
+    ];
+
+    const nav = document.getElementById('nav');
+    const stage = document.getElementById('stage');
+    const loading = document.getElementById('loading');
+    const ext = document.getElementById('ext');
+    const frames = {};
+
+    TOOLS.forEach((t, i) => {
+      const a = document.createElement('a');
+      a.href = '#' + t.id;
+      a.dataset.id = t.id;
+      a.title = `${t.name}（Alt+${i + 1}）`;
+      a.innerHTML = `<span class="no">${t.no}</span><span>${t.name}</span><span class="tag">${t.tag}</span>`;
+      nav.appendChild(a);
+    });
+
+    // 切换工具：iframe 首次打开时才载入，之后保留状态（切走再切回，填写内容不会丢失）
+    function show(id) {
+      const tool = TOOLS.find(t => t.id === id) || TOOLS[0];
+      if (!frames[tool.id]) {
+        const f = document.createElement('iframe');
+        f.title = tool.name;
+        f.src = tool.src;
+        loading.hidden = false;
+        f.addEventListener('load', () => { if (f.classList.contains('on')) loading.hidden = true; });
+        stage.appendChild(f);
+        frames[tool.id] = f;
+      } else {
+        loading.hidden = true;
+      }
+      Object.entries(frames).forEach(([k, f]) => f.classList.toggle('on', k === tool.id));
+      nav.querySelectorAll('a').forEach(a => {
+        if (a.dataset.id === tool.id) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+        else a.removeAttribute('aria-current');
+      });
+      ext.href = tool.src;
+      document.title = `${tool.name} · GJ 运营工具台`;
+    }
+
+    window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+    show(location.hash.slice(1));
+
+    // Alt + 1~4 快速切换
+    function onKey(e) {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const n = parseInt(e.key, 10);
+      if (n >= 1 && n <= TOOLS.length) { e.preventDefault(); location.hash = TOOLS[n - 1].id; }
+    }
+    window.addEventListener('keydown', onKey);
+    // 焦点在工具内部时也能用快捷键（同源 iframe）
+    stage.addEventListener('load', e => {
+      try { e.target.contentWindow.addEventListener('keydown', onKey); } catch (_) {}
+    }, true);
+
+    // GMT+8 时钟
+    const clockText = document.getElementById('clockText');
+    const fmt = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    function tick() {
+      const p = Object.fromEntries(fmt.formatToParts(new Date()).map(x => [x.type, x.value]));
+      clockText.textContent = `${p.month}/${p.day} ${p.hour}:${p.minute}:${p.second}`;
+    }
+    tick(); setInterval(tick, 1000);
+  </script>
+</body>
+</html>
