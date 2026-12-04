@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>账号格式转换 · GJ 运营工具台</title>
+    <link rel="stylesheet" href="../assets/theme.css">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 28px 24px 48px; }
+        .wrap { max-width: 760px; margin: 0 auto; }
+
+        .panel {
+            background: var(--c-surface);
+            border: 1px solid var(--c-line);
+            border-radius: var(--r-lg);
+        }
+        .panel-sec { padding: 18px 20px; }
+        .panel-sec + .panel-sec { border-top: 1px solid var(--c-line); }
+
+        .field-label { display: block; margin-bottom: 8px; }
+
+        .input-group { display: flex; gap: 8px; }
+
+        input[type="text"] {
+            flex: 1; min-width: 0;
+            padding: 10px 12px;
+            border: 1px solid var(--c-line-2);
+            background: var(--c-surface);
+            color: var(--c-ink);
+            border-radius: var(--r);
+            font-family: var(--f-mono);
+            font-size: 14px;
+            outline: none;
+            transition: border-color .15s;
+        }
+        input[readonly] { background: var(--c-surface-2); border-color: var(--c-line); }
+
+        button {
+            font-family: var(--f-sans);
+            background: var(--c-ink);
+            color: var(--c-surface);
+            border: 1px solid var(--c-ink);
+            padding: 10px 18px;
+            border-radius: var(--r);
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background .15s, color .15s, border-color .15s;
+            white-space: nowrap;
+        }
+        button:hover { background: var(--c-ink-2); }
+
+        .hint { margin-top: 8px; font-size: 12px; color: var(--c-muted); }
+        .hint code { font-family: var(--f-mono); color: var(--c-accent); }
+
+        .results-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+
+        .result-row {
+            display: grid;
+            grid-template-columns: 112px 1fr auto;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 0;
+        }
+        .result-row + .result-row { border-top: 1px dashed var(--c-line); }
+        .label {
+            font-family: var(--f-mono);
+            font-size: 12px;
+            color: var(--c-muted);
+        }
+        .label b { color: var(--c-ink); font-weight: 600; }
+
+        .copy-btn {
+            background: transparent;
+            color: var(--c-ink);
+            border-color: var(--c-line-2);
+            padding: 8px 14px;
+            font-size: 13px;
+        }
+        .copy-btn:hover { background: var(--c-bg); }
+        .copy-btn.is-done { background: var(--c-ok); border-color: var(--c-ok); color: var(--c-surface); }
+
+        .group-gap { height: 10px; }
+
+        #status {
+            margin-top: 14px;
+            min-height: 20px;
+            font-family: var(--f-mono);
+            font-size: 12px;
+            color: var(--c-ok);
+        }
+        @media (max-width: 560px) {
+            .result-row { grid-template-columns: 1fr auto; }
+            .label { grid-column: 1 / -1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="tool-head">
+            <div>
+                <div class="tool-code">02 · Account</div>
+                <h1>账号格式转换</h1>
+                <p>PG 账号转 SSP 账号的各种格式，一键复制。</p>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-sec">
+                <label class="field-label t-eyebrow" for="accountInput">原始账号</label>
+                <div class="input-group">
+                    <input type="text" id="accountInput" value="dsgky28_pg_63475827" placeholder="请输入原始账号..." autocomplete="off" spellcheck="false">
+                    <button onclick="generateAccounts()">生成</button>
+                </div>
+                <div class="hint">格式需包含 <code>_pg_</code>，例如 <code>dsgky28_pg_63475827</code>。按 Enter 也可生成。</div>
+            </div>
+
+            <div class="panel-sec">
+                <div class="results-head">
+                    <span class="t-eyebrow">转换结果</span>
+                    <span class="t-eyebrow" id="resultCount"></span>
+                </div>
+                <div id="resultsContainer"></div>
+                <div id="status"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function generateAccounts() {
+            const inputStr = document.getElementById('accountInput').value.trim();
+            const container = document.getElementById('resultsContainer');
+            const statusDiv = document.getElementById('status');
+
+            container.innerHTML = '';
+            statusDiv.innerText = '';
+            document.getElementById('resultCount').innerText = '';
+
+            if (!inputStr.includes('_pg_')) {
+                alert("错误：账号格式不正确，必须包含 '_pg_'");
+                return;
+            }
+
+            const parts = inputStr.split('_pg_');
+            if (parts.length !== 2) {
+                alert("错误：账号格式解析失败");
+                return;
+            }
+
+            const siteName = parts[0];
+            const number = parts[1];
+
+            if (!number) {
+                alert("错误：PG账号数字部分为空");
+                return;
+            }
+
+            const numWithoutLast = number.slice(0, -1);
+            let results = [];
+
+            // 格式 a
+            results.push({ label: "格式 <b>a</b>", value: `${siteName}_ssp_6${number}` });
+
+            // 格式 b
+            results.push({ label: "格式 <b>b</b>", value: `DSG_ssp_6${number}` });
+
+            // 格式 c (尾数 0-9)
+            for (let i = 0; i < 10; i++) {
+                results.push({ label: `格式 <b>c</b> · 尾 ${i}`, value: `DSG_ssp_6${numWithoutLast}${i}`, group: 'c' });
+            }
+
+            // 格式 d
+            results.push({ label: "格式 <b>d</b>", value: `DSG_ssp_6${numWithoutLast}` });
+
+            results.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'result-row';
+
+                const label = document.createElement('div');
+                label.className = 'label';
+                label.innerHTML = item.label;
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = item.value;
+                input.readOnly = true;
+                input.addEventListener('focus', () => input.select());
+
+                const btn = document.createElement('button');
+                btn.className = 'copy-btn';
+                btn.innerText = '复制';
+                btn.onclick = () => copyToClipboard(item.value, btn);
+
+                row.appendChild(label);
+                row.appendChild(input);
+                row.appendChild(btn);
+                container.appendChild(row);
+            });
+
+            document.getElementById('resultCount').innerText = results.length + ' 条';
+        }
+
+        function copyToClipboard(text, btnElement) {
+            navigator.clipboard.writeText(text).then(() => {
+                const statusDiv = document.getElementById('status');
+                statusDiv.innerText = `> 已复制 ${text}`;
+
+                btnElement.innerText = '已复制';
+                btnElement.classList.add('is-done');
+
+                setTimeout(() => {
+                    btnElement.innerText = '复制';
+                    btnElement.classList.remove('is-done');
+                }, 1500);
+            }).catch(err => {
+                console.error('复制失败', err);
+            });
+        }
+
+        document.getElementById('accountInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter') generateAccounts();
+        });
+
+        // 页面载入时自动生成一次范例
+        window.onload = generateAccounts;
+    </script>
+</body>
+</html>
