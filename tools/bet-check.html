@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="../assets/theme.css">
   <script src="../assets/betcheck/engine.js"></script>
   <script src="../assets/betcheck/games.js"></script>
+  <script src="../assets/betcheck/ocr.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; padding: 28px 24px 48px; }
@@ -92,6 +93,15 @@
     .shot-bar button { appearance: none; border: 1px solid #55534D; background: transparent; color: var(--c-surface); font-size: 11px; padding: 1px 7px; cursor: pointer; }
     .shot-bar button:hover { border-color: var(--c-accent); color: var(--c-accent); }
     .shot-bar button:disabled { opacity: .3; cursor: default; }
+    .ocr { margin-top: 10px; border: 1px solid var(--c-line); border-left: 3px solid var(--c-accent); background: #fff; padding: 10px 12px; font-size: 13px; }
+    .ocr .st { font-weight: 600; }
+    .ocr .st.run::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--c-accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .ocr ul { margin: 6px 0 0 18px; padding: 0; }
+    .ocr details { margin-top: 8px; }
+    .ocr summary { cursor: pointer; color: var(--c-muted, #6b6860); font-size: 12px; }
+    .ocr pre { margin: 6px 0 0; font: 12px/1.6 var(--f-mono); white-space: pre-wrap; background: #F6F4EE; padding: 8px; max-height: 260px; overflow: auto; }
+    .in.ocrf { background: #FFF1E6; border-color: var(--c-accent); }
     .shot img { display: block; max-width: 100%; cursor: zoom-in; }
     .lightbox { position: fixed; inset: 0; z-index: 40; background: rgba(17,17,17,.88); display: none; overflow: auto; padding: 24px; cursor: zoom-out; }
     .lightbox.show { display: block; }
@@ -247,7 +257,7 @@
         <div id="panelCalc" hidden>
           <div class="card">
             <div class="card-h"><span><span class="idx">01</span><b>注单截图</b> <span class="dim">　仅在本机浏览器显示，不会上传</span></span>
-              <span><button class="btn ghost sm" id="shotBig" hidden>展开全部 / 收合</button> <button class="btn ghost sm" id="shotClr" hidden>全部移除</button></span>
+              <span><button class="btn sm" id="shotOcr" hidden>辨识并填入</button> <button class="btn ghost sm" id="shotBig" hidden>展开全部 / 收合</button> <button class="btn ghost sm" id="shotClr" hidden>全部移除</button></span>
             </div>
             <div class="card-b">
               <div class="drop" id="drop" tabindex="0">
@@ -255,6 +265,7 @@
                 <span>或按 <b>Ctrl + V</b> 逐张贴上 / 把图片拖进来　·　一笔注单可放多张，依序由上往下排</span>
                 <input type="file" id="shotFile" accept="image/*" multiple hidden>
               </div>
+              <div class="ocr" id="ocrBox" hidden></div>
               <div class="shots" id="shots" hidden></div>
             </div>
           </div>
@@ -433,6 +444,7 @@
     $('form').addEventListener('input', e => {
       const p = e.target.dataset.path; if (!p) return;
       setPath(p, e.target.value);
+      e.target.classList.remove('ocrf'); ocrFilled.delete(p);
       if (e.target.dataset.kind) refreshChips(p);
       scheduleCompute();
     });
@@ -518,7 +530,7 @@
     }
     function renderShots() {
       const box = $('shots');
-      box.hidden = !shots.length; $('shotBig').hidden = !shots.length; $('shotClr').hidden = !shots.length;
+      box.hidden = !shots.length; $('shotBig').hidden = !shots.length; $('shotClr').hidden = !shots.length; $('shotOcr').hidden = !shots.length;
       box.innerHTML = shots.map((s, i) => `<div class="shot">
           <div class="shot-bar">图 ${i + 1} / ${shots.length}<span class="sp">${esc(s.name)}</span>
             <button data-sm="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑ 上移</button><button data-sm="${i}" data-d="1" ${i < shots.length - 1 ? '' : 'disabled'}>↓ 下移</button>
@@ -556,6 +568,71 @@
     document.addEventListener('dragover', e => e.preventDefault());
     document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files?.length) addShots(e.dataTransfer.files); });
     $('shotBig').addEventListener('click', () => $('shots').classList.toggle('big'));
+
+    /* ---------------- 截图辨识 → 自动填入 ---------------- */
+    let ocrFilled = new Set();
+    $('shotOcr').addEventListener('click', async () => {
+      if (!shots.length) return;
+      const box = $('ocrBox'), btn = $('shotOcr');
+      box.hidden = false; btn.disabled = true;
+      const say = t => { box.innerHTML = `<div class="st run">${esc(t)}</div>`; };
+      say('准备辨识…');
+      try {
+        const res = await window.BC_OCR.scan(shots.map(x => x.url), say);
+        ocrApply(res);
+      } catch (err) {
+        console.error(err);
+        box.innerHTML = `<div class="st" style="color:var(--c-bad,#B3261E)">辨识失败：${esc(err.message || err)}</div><div class="dim">请确认网络可以载入本站档案后再试一次。</div>`;
+      } finally { btn.disabled = false; }
+    });
+    function codeMatch(g, code) {
+      if (!g.code || !code) return false;
+      const re = new RegExp('^' + g.code.split('*').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+      return re.test(code);
+    }
+    function ocrApply(res) {
+      const notes = [];
+      const hit = res.info.game && GAMES.find(g => codeMatch(g, res.info.game));
+      if (hit && hit.id !== cur.id) { pick(hit.id); notes.push(`依注单的游戏代码 ${res.info.game} 切换到「${hit.name}」`); }
+      const v = state[cur.id]; ocrFilled = new Set(); let n = 0;
+      const set = (path, val) => { if (val == null || val === '') return; setPath(path, String(val)); ocrFilled.add(path); n++; };
+      const seatsF = cur.inputs.find(f => f.type === 'seats');
+      if (seatsF && res.rows.length) {
+        const has = k => seatsF.cols.some(c => c.key === k);
+        const rows = v[seatsF.key];
+        const empty = r => !String(r.id || '').trim() && !String(r.hand || '').trim();
+        res.rows.forEach(o => {
+          let i = rows.findIndex(r => String(r.id || '').trim() === o.id);
+          if (i < 0) i = rows.findIndex(empty);
+          if (i < 0) { rows.push({ role: '闲' }); i = rows.length - 1; }
+          const P = k => `${seatsF.key}.${i}.${k}`;
+          if (has('id')) set(P('id'), o.id);
+          if (has('role') && o.role) set(P('role'), o.role);
+          ['grab', 'bet', 's_type', 's_stake', 's_payout', 's_rake', 's_pnl'].forEach(k => { if (has(k) && o[k] != null) set(P(k), String(o[k]).replace(/^\+/, '')); });
+        });
+        // 没被填到的空白列，身份改回闲，避免多个庄
+        const ocrIds = new Set(res.rows.map(o => o.id));
+        rows.forEach((r, i) => { if (!ocrIds.has(String(r.id || '').trim()) && empty(r) && r.role === '庄' && res.rows.some(o => o.role === '庄')) r.role = '闲'; });
+        if (res.info.pid && res.info.before != null && has('bal')) {
+          const i = rows.findIndex(r => String(r.id || '').trim() === res.info.pid);
+          if (i >= 0) { set(`${seatsF.key}.${i}.bal`, res.info.before); notes.push(`玩家 ${res.info.pid} 的「游戏前余额」${res.info.before} 填入带入`); }
+        }
+        notes.unshift(`辨识到 ${res.rows.length} 位玩家：${res.rows.map(o => `${o.id}${o.role ? '（' + o.role + '）' : ''}`).join('、')}`);
+      }
+      const slipF = cur.inputs.find(f => f.type === 'slip');
+      if (slipF && res.info.totals) {
+        slipF.fields.forEach(f => { if (res.info.totals[f.key] != null) set('slip.' + f.key, res.info.totals[f.key]); });
+        notes.push('注单合计（总投注 / 总派彩 / 总抽水 / 总盈亏）已填入');
+      }
+      renderForm(); compute();
+      ocrFilled.forEach(p => { const el = document.querySelector(`[data-path="${CSS.escape(p)}"]`); el && el.classList.add('ocrf'); });
+      const raw = res.lines.map(l => `[图${l.img + 1}] ` + l.cells.map(c => c.t).join('  ')).join('\n');
+      $('ocrBox').innerHTML = `<div class="st">${n ? `✓ 已自动填入 ${n} 个栏位（橘色底）` : '没有找到可填入的栏位'}</div>
+        <ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}${n ? '<li>牌面是图片，请对照截图在「牌」栏输入或点「选」；填入的数字也请快速看一眼</li>' : '<li>这个游戏的注单版面可能不同，可参考下方辨识原文手动输入</li>'}</ul>
+        <details><summary>查看辨识原文</summary><pre>${esc(raw)}</pre></details>`;
+      $('ocrBox').hidden = false;
+      if (n) $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     $('shotClr').addEventListener('click', () => { shots.forEach(s => URL.revokeObjectURL(s.url)); shots.length = 0; renderShots(); });
 
     $('sampleBtn').addEventListener('click', () => {
