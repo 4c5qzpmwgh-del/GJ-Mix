@@ -133,6 +133,7 @@
       { id: 'account', no: '02', name: '账号格式转换', tag: 'DSG', src: 'tools/account.html' },
       { id: 'ssp',     no: '03', name: 'SSP 公告',     tag: 'SSP', src: 'tools/ssp-announcement.html' },
       { id: 'sop',     no: '04', name: '单一玩家排查', tag: 'SSP', src: 'tools/troubleshoot.html' },
+      { id: 'games',   no: '05', name: 'SS 游戏列表',  tag: 'SSP', src: 'tools/ss-games.html' },
     ];
 
     const nav = document.getElementById('nav');
@@ -176,7 +177,7 @@
     window.addEventListener('hashchange', () => show(location.hash.slice(1)));
     show(location.hash.slice(1));
 
-    // Alt + 1~4 快速切换
+    // Alt + 1~5 快速切换
     function onKey(e) {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const n = parseInt(e.key, 10);

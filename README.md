@@ -8,13 +8,14 @@
 | 02 | 账号格式转换 | `tools/account.html` | dsg-ssp_account |
 | 03 | SSP 公告生成 | `tools/ssp-announcement.html` | SSP_announcement |
 | 04 | 单一玩家排查 SOP | `tools/troubleshoot.html` | SSP_Troubleshoot |
+| 05 | SS 游戏列表 | `tools/ss-games.html` | SS遊戲列表_20261118.xlsx |
 
 ## 使用
 
 直接打开 `index.html`（或部署到 GitHub Pages / Cloudflare Pages）。
 
-- 顶部导航切换工具，网址会带 `#dsg` `#account` `#ssp` `#sop`，可以直接分享到指定工具
-- `Alt + 1~4` 快速切换
+- 顶部导航切换工具，网址会带 `#dsg` `#account` `#ssp` `#sop` `#games`，可以直接分享到指定工具
+- `Alt + 1~5` 快速切换
 - 切换工具时已填写的内容会保留（每个工具第一次打开时才载入）
 - 右上角「新分页打开」可单独打开当前工具
 - 每个 `tools/*.html` 也可以独立打开使用
@@ -38,6 +39,11 @@ tailwind.config.js       配色重映射：slate→石墨灰、indigo/blue→信
 npm install
 npm run build:css
 ```
+
+## 更新 SS 游戏列表
+
+游戏数据在 `assets/data/ss-games.js`，原始 Excel 在 `assets/data/`。
+收到新版 Excel 时，替换这两个文件即可（可以请 Claude 代为转换）。
 
 ## 新增工具
 

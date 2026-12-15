@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SS 游戏列表 · GJ 运营工具台</title>
+  <link rel="stylesheet" href="../assets/theme.css">
+  <script src="../assets/data/ss-games.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px 24px 48px; }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--f-sans); font-size: 13px; font-weight: 700;
+      padding: 8px 14px; border: 1px solid var(--c-ink); border-radius: var(--r);
+      background: var(--c-ink); color: var(--c-surface); text-decoration: none; cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .btn:hover { background: var(--c-accent); border-color: var(--c-accent); }
+    .btn .k { font-family: var(--f-mono); font-size: 11px; }
+
+    /* ---------- 分类统计条（兼作筛选） ---------- */
+    .cats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+      border: 1px solid var(--c-line-2); border-top: 3px solid var(--c-ink);
+      background: var(--c-surface); margin-bottom: 16px;
+    }
+    .cat {
+      appearance: none; border: 0; background: transparent; text-align: left; cursor: pointer;
+      padding: 12px 14px; border-right: 1px solid var(--c-line); border-bottom: 1px solid var(--c-line);
+      font-family: var(--f-sans); color: var(--c-ink); transition: background .15s;
+      position: relative;
+    }
+    .cat:hover { background: var(--c-surface-2); }
+    .cat .n { display: block; font-family: var(--f-mono); font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .cat .l { display: block; font-size: 12px; font-weight: 700; color: var(--c-muted); margin-top: 4px; white-space: nowrap; }
+    .cat.on { background: var(--c-ink); color: var(--c-surface); }
+    .cat.on .l { color: #A3A097; }
+    .cat.on::after { content: ""; position: absolute; left: 0; top: 0; width: 4px; height: 100%; background: var(--c-accent); }
+
+    /* ---------- 工具列 ---------- */
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .search { position: relative; flex: 1; min-width: 260px; }
+    .search input {
+      width: 100%; padding: 10px 36px 10px 12px;
+      border: 1px solid var(--c-line-2); border-radius: var(--r); background: var(--c-surface);
+      font-family: var(--f-sans); font-size: 14px; color: var(--c-ink); outline: none;
+    }
+    .search .kbd {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      font-family: var(--f-mono); font-size: 11px; color: var(--c-faint);
+      border: 1px solid var(--c-line-2); padding: 0 5px; line-height: 18px;
+    }
+    .meta { font-family: var(--f-mono); font-size: 12px; color: var(--c-muted); white-space: nowrap; }
+    .meta b { color: var(--c-ink); }
+    .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--c-ink-2); cursor: pointer; white-space: nowrap; }
+
+    /* ---------- 表格 ---------- */
+    .table-box { border: 1px solid var(--c-line-2); background: var(--c-surface); overflow: auto; max-height: calc(100vh - 330px); min-height: 300px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    thead th {
+      position: sticky; top: 0; z-index: 1;
+      background: var(--c-ink); color: var(--c-surface);
+      font-family: var(--f-mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+      text-align: left; padding: 10px 12px; white-space: nowrap;
+    }
+    tbody td { padding: 9px 12px; border-bottom: 1px solid var(--c-line); white-space: nowrap; vertical-align: middle; }
+    tbody tr:hover td { background: var(--c-surface-2); }
+    tr.group td {
+      background: var(--c-bg) !important; border-bottom: 1px solid var(--c-line-2);
+      font-weight: 800; font-size: 13px; padding: 7px 12px;
+    }
+    tr.group td .c { font-family: var(--f-mono); font-size: 11px; color: var(--c-muted); font-weight: 600; margin-left: 8px; }
+    tr.group td::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--c-accent); margin-right: 8px; vertical-align: 0; }
+
+    .idx { font-family: var(--f-mono); font-size: 11px; color: var(--c-faint); width: 44px; }
+    .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+    .name { font-weight: 700; }
+    .en { color: var(--c-ink-2); }
+    .sub { color: var(--c-muted); font-size: 12.5px; }
+    .tag {
+      display: inline-block; font-family: var(--f-mono); font-size: 11px; font-weight: 600;
+      border: 1px solid var(--c-line-2); padding: 1px 6px; color: var(--c-ink-2);
+    }
+    .na { color: var(--c-faint); }
+    .flag { font-family: var(--f-mono); font-size: 10.5px; font-weight: 700; color: var(--c-surface); background: var(--c-warn); padding: 1px 5px; margin-left: 6px; }
+
+    .copy { cursor: copy; }
+    .copy:hover { color: var(--c-accent); text-decoration: underline; text-underline-offset: 3px; }
+    mark { background: #FFC59E; color: inherit; padding: 0 1px; }
+
+    .empty { padding: 48px 12px; text-align: center; color: var(--c-muted); font-size: 13px; }
+    .foot { margin-top: 10px; font-size: 12px; color: var(--c-muted); }
+
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 9;
+      background: var(--c-ink); color: var(--c-surface); border-left: 4px solid var(--c-accent);
+      font-family: var(--f-mono); font-size: 12px; padding: 10px 14px;
+      opacity: 0; transform: translateY(6px); transition: all .2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: none; }
+
+    @media (max-width: 720px) {
+      .table-box { max-height: none; }
+      .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tool-head">
+      <div>
+        <div class="tool-code">05 · SS Game List</div>
+        <h1>SS 游戏列表</h1>
+        <p id="sourceLine">数据来源</p>
+      </div>
+      <a class="btn" id="dlBtn" href="#" download>下载原始 Excel <span class="k">.XLSX</span></a>
+    </div>
+
+    <div class="cats" id="cats"></div>
+
+    <div class="toolbar">
+      <div class="search">
+        <input id="q" type="search" placeholder="搜索游戏名称 / 英文名 / Game ID / Game Code" autocomplete="off" spellcheck="false">
+        <span class="kbd">/</span>
+      </div>
+      <label class="chk"><input type="checkbox" id="onlyMissing"> 只看资料待补</label>
+      <span class="meta" id="count"></span>
+    </div>
+
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>类别</th>
+            <th>游戏名称</th>
+            <th>英文名称</th>
+            <th>Game ID</th>
+            <th>Game Code</th>
+            <th class="hide-sm">语言</th>
+            <th class="hide-sm">币种</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="foot">点击游戏名称、英文名称、Game ID 或 Game Code 可直接复制。</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const DATA = window.SS_GAMES;
+    const el = id => document.getElementById(id);
+    const state = { cat: 'all', q: '', onlyMissing: false };
+
+    // 扁平化：每款游戏带上所属分页
+    const ALL = DATA.sheets.flatMap(s => s.games.map(g => ({ ...g, cat: s.name })));
+    const isMissing = g => !g.en || !g.id || !g.code;
+
+    el('sourceLine').textContent =
+      `数据来源：${DATA.source} · 共 ${ALL.length} 款 · ${DATA.sheets.length} 个分类`;
+    el('dlBtn').href = DATA.file;
+
+    // ---------- 分类统计条 ----------
+    function renderCats() {
+      const items = [{ name: 'all', label: '全部', n: ALL.length }]
+        .concat(DATA.sheets.map(s => ({ name: s.name, label: s.name, n: s.games.length })));
+      el('cats').innerHTML = items.map(c =>
+        `<button type="button" class="cat${state.cat === c.name ? ' on' : ''}" data-cat="${esc(c.name)}">
+           <span class="n">${String(c.n).padStart(2, '0')}</span><span class="l">${esc(c.label)}</span>
+         </button>`).join('');
+    }
+    el('cats').addEventListener('click', e => {
+      const b = e.target.closest('.cat'); if (!b) return;
+      state.cat = b.dataset.cat; renderCats(); renderRows();
+    });
+
+    // ---------- 表格 ----------
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function hi(text) {
+      const t = esc(text);
+      if (!state.q) return t;
+      const q = esc(state.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return t.replace(new RegExp(q, 'gi'), m => `<mark>${m}</mark>`);
+    }
+    function cell(v, cls) {
+      if (!v) return `<td class="${cls || ''}"><span class="na">—</span></td>`;
+      return `<td class="${cls || ''}"><span class="copy" data-copy="${esc(v)}">${hi(v)}</span></td>`;
+    }
+
+    function renderRows() {
+      const q = state.q.toLowerCase();
+      const list = ALL.filter(g =>
+        (state.cat === 'all' || g.cat === state.cat) &&
+        (!state.onlyMissing || isMissing(g)) &&
+        (!q || [g.name, g.en, g.id, g.code].some(v => String(v).toLowerCase().includes(q)))
+      );
+
+      el('count').innerHTML = `显示 <b>${list.length}</b> / ${ALL.length}`;
+
+      if (!list.length) {
+        el('rows').innerHTML = `<tr><td colspan="8" class="empty">没有符合条件的游戏</td></tr>`;
+        return;
+      }
+
+      let html = '', last = null, i = 0;
+      list.forEach(g => {
+        if (g.cat !== last) {
+          const n = list.filter(x => x.cat === g.cat).length;
+          html += `<tr class="group"><td colspan="8">${esc(g.cat)}<span class="c">${n} 款</span></td></tr>`;
+          last = g.cat;
+        }
+        i++;
+        html += `<tr>
+          <td class="idx">${String(i).padStart(2, '0')}</td>
+          <td><span class="tag">${esc(g.cat)}</span></td>
+          <td class="name"><span class="copy" data-copy="${esc(g.name)}">${hi(g.name)}</span>${isMissing(g) ? '<span class="flag">待补</span>' : ''}</td>
+          ${cell(g.en, 'en')}
+          ${cell(g.id, 'mono')}
+          ${cell(g.code, 'mono')}
+          <td class="sub hide-sm">${g.lang ? esc(g.lang) : '<span class="na">—</span>'}</td>
+          <td class="sub mono hide-sm">${g.cur ? esc(g.cur) : '<span class="na">—</span>'}</td>
+        </tr>`;
+      });
+      el('rows').innerHTML = html;
+    }
+
+    // ---------- 复制 ----------
+    let toastTimer;
+    function toast(msg) {
+      const t = el('toast'); t.textContent = msg; t.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+    }
+    el('rows').addEventListener('click', e => {
+      const c = e.target.closest('.copy'); if (!c) return;
+      const v = c.dataset.copy;
+      navigator.clipboard.writeText(v).then(() => toast(`> 已复制 ${v}`)).catch(() => toast('复制失败，请手动选取'));
+    });
+
+    // ---------- 搜索 ----------
+    el('q').addEventListener('input', e => { state.q = e.target.value.trim(); renderRows(); });
+    el('onlyMissing').addEventListener('change', e => { state.onlyMissing = e.target.checked; renderRows(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === '/' && document.activeElement !== el('q')) { e.preventDefault(); el('q').focus(); }
+      if (e.key === 'Escape' && document.activeElement === el('q')) { el('q').value = ''; state.q = ''; renderRows(); }
+    });
+
+    renderCats();
+    renderRows();
+  </script>
+</body>
+</html>
