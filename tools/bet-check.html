@@ -73,17 +73,29 @@
     table.t tr:last-child td { border-bottom: 0; }
 
     /* ---------- 截图 ---------- */
-    .shot { display: grid; grid-template-columns: 1fr; }
     .drop {
-      border: 1px dashed var(--c-line-2); background: var(--c-surface-2); padding: 16px; text-align: center;
-      font-size: 13px; color: var(--c-muted); cursor: pointer; outline: none;
+      display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+      border: 1px dashed var(--c-line-2); background: var(--c-surface-2); padding: 14px; text-align: center;
+      font-size: 13px; color: var(--c-muted); outline: none; cursor: pointer;
     }
-    .drop:focus, .drop.over { border-color: var(--c-accent); color: var(--c-ink); }
+    .drop:focus, .drop.over { border-color: var(--c-accent); color: var(--c-ink); background: #F6E9DE; }
     .drop b { color: var(--c-ink); }
-    .shot-img { position: relative; border: 1px solid var(--c-line); background: #fff; overflow: auto; max-height: 340px; }
-    .shot-img.big { max-height: none; }
-    .shot-img img { display: block; max-width: 100%; }
-    .shot-img.big img { max-width: none; }
+    .shots { margin-top: 10px; border: 1px solid var(--c-line); background: #fff; overflow: auto; max-height: 520px; }
+    .shots.big { max-height: none; }
+    .shot { border-bottom: 2px solid var(--c-ink); }
+    .shot:last-child { border-bottom: 0; }
+    .shot-bar {
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--c-ink); color: var(--c-surface);
+      font-family: var(--f-mono); font-size: 11px; position: sticky; top: 0; z-index: 1;
+    }
+    .shot-bar .sp { flex: 1; color: #A3A097; }
+    .shot-bar button { appearance: none; border: 1px solid #55534D; background: transparent; color: var(--c-surface); font-size: 11px; padding: 1px 7px; cursor: pointer; }
+    .shot-bar button:hover { border-color: var(--c-accent); color: var(--c-accent); }
+    .shot-bar button:disabled { opacity: .3; cursor: default; }
+    .shot img { display: block; max-width: 100%; cursor: zoom-in; }
+    .lightbox { position: fixed; inset: 0; z-index: 40; background: rgba(17,17,17,.88); display: none; overflow: auto; padding: 24px; cursor: zoom-out; }
+    .lightbox.show { display: block; }
+    .lightbox img { display: block; margin: 0 auto; max-width: none; background: #fff; }
 
     /* ---------- 表单 ---------- */
     .fields { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
@@ -235,11 +247,15 @@
         <div id="panelCalc" hidden>
           <div class="card">
             <div class="card-h"><span><span class="idx">01</span><b>注单截图</b> <span class="dim">　仅在本机浏览器显示，不会上传</span></span>
-              <span><button class="btn ghost sm" id="shotBig" hidden>放大 / 缩小</button> <button class="btn ghost sm" id="shotClr" hidden>移除</button></span>
+              <span><button class="btn ghost sm" id="shotBig" hidden>展开全部 / 收合</button> <button class="btn ghost sm" id="shotClr" hidden>全部移除</button></span>
             </div>
-            <div class="card-b shot">
-              <div class="drop" id="drop" tabindex="0">点这里后按 <b>Ctrl + V</b> 贴上截图，或把图片拖进来</div>
-              <div class="shot-img" id="shotBox" hidden><img id="shotImg" alt="注单截图"></div>
+            <div class="card-b">
+              <div class="drop" id="drop" tabindex="0">
+                <button type="button" class="btn sm" id="shotPick">选择图片（可多张）</button>
+                <span>或按 <b>Ctrl + V</b> 逐张贴上 / 把图片拖进来　·　一笔注单可放多张，依序由上往下排</span>
+                <input type="file" id="shotFile" accept="image/*" multiple hidden>
+              </div>
+              <div class="shots" id="shots" hidden></div>
             </div>
           </div>
           <div class="card">
@@ -255,6 +271,7 @@
   </div>
 
   <div class="picker" id="picker"></div>
+  <div class="lightbox" id="lightbox"><img id="lbImg" alt=""></div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -484,23 +501,55 @@
 
     /* ---------------- 截图 ---------------- */
     const drop = $('drop');
-    function showShot(file) {
-      if (!file || !/^image\//.test(file.type)) return toast('请贴上图片');
-      const url = URL.createObjectURL(file);
-      $('shotImg').src = url; $('shotBox').hidden = false; $('shotBig').hidden = false; $('shotClr').hidden = false;
-      drop.innerHTML = '已贴上截图。可再按 <b>Ctrl + V</b> 换一张';
+    const shots = []; // {url, name}
+    function addShots(files) {
+      const imgs = [...files].filter(f => f && /^image\//.test(f.type));
+      if (!imgs.length) { toast('没有读到图片'); return; }
+      imgs.forEach(f => shots.push({ url: URL.createObjectURL(f), name: f.name || '' }));
+      renderShots();
+      toast(`已加入 ${imgs.length} 张，共 ${shots.length} 张`);
     }
-    document.addEventListener('paste', e => {
-      if (tab !== 'calc') return;
-      const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
-      if (item) { e.preventDefault(); showShot(item.getAsFile()); }
+    function renderShots() {
+      const box = $('shots');
+      box.hidden = !shots.length; $('shotBig').hidden = !shots.length; $('shotClr').hidden = !shots.length;
+      box.innerHTML = shots.map((s, i) => `<div class="shot">
+          <div class="shot-bar">图 ${i + 1} / ${shots.length}<span class="sp">${esc(s.name)}</span>
+            <button data-sm="${i}" data-d="-1" ${i ? '' : 'disabled'}>↑ 上移</button><button data-sm="${i}" data-d="1" ${i < shots.length - 1 ? '' : 'disabled'}>↓ 下移</button>
+            <button data-sz="${i}">放大</button><button data-sx="${i}">移除</button></div>
+          <img src="${s.url}" alt="注单截图 ${i + 1}" data-sz="${i}">
+        </div>`).join('');
+    }
+    $('shots').addEventListener('click', e => {
+      const t = e.target;
+      if (t.dataset.sx !== undefined) { URL.revokeObjectURL(shots[+t.dataset.sx].url); shots.splice(+t.dataset.sx, 1); renderShots(); }
+      else if (t.dataset.sm !== undefined) { const i = +t.dataset.sm, j = i + +t.dataset.d; [shots[i], shots[j]] = [shots[j], shots[i]]; renderShots(); }
+      else if (t.dataset.sz !== undefined) { $('lbImg').src = shots[+t.dataset.sz].url; $('lightbox').classList.add('show'); }
     });
-    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    $('lightbox').addEventListener('click', () => $('lightbox').classList.remove('show'));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') $('lightbox').classList.remove('show'); });
+
+    function onPaste(e) {
+      if (tab !== 'calc') return;
+      if (window.frameElement && !window.frameElement.getClientRects().length) return; // 工具台里没在看这一页
+      const files = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type));
+      if (!files.length) [...(e.clipboardData?.items || [])].forEach(it => { if (it.kind === 'file' && it.type.startsWith('image/')) files.push(it.getAsFile()); });
+      if (files.length) { e.preventDefault(); addShots(files); }
+    }
+    document.addEventListener('paste', onPaste);
+    // 焦点在工具台外框（导航列）时也能贴
+    try { if (window.parent !== window) window.parent.document.addEventListener('paste', onPaste); } catch (_) {}
+
+    $('shotPick').addEventListener('click', e => { e.stopPropagation(); $('shotFile').click(); });
+    drop.addEventListener('click', () => $('shotFile').click());
+    $('shotFile').addEventListener('change', e => { addShots(e.target.files); e.target.value = ''; });
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); showShot(e.dataTransfer.files[0]); });
-    drop.addEventListener('click', () => drop.focus());
-    $('shotBig').addEventListener('click', () => $('shotBox').classList.toggle('big'));
-    $('shotClr').addEventListener('click', () => { $('shotImg').removeAttribute('src'); $('shotBox').hidden = true; $('shotBig').hidden = true; $('shotClr').hidden = true; drop.innerHTML = '点这里后按 <b>Ctrl + V</b> 贴上截图，或把图片拖进来'; });
+    drop.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); addShots(e.dataTransfer.files); });
+    // 拖到页面其他地方也接住，避免浏览器直接打开图片
+    document.addEventListener('dragover', e => e.preventDefault());
+    document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer?.files?.length) addShots(e.dataTransfer.files); });
+    $('shotBig').addEventListener('click', () => $('shots').classList.toggle('big'));
+    $('shotClr').addEventListener('click', () => { shots.forEach(s => URL.revokeObjectURL(s.url)); shots.length = 0; renderShots(); });
 
     $('sampleBtn').addEventListener('click', () => {
       const s = JSON.parse(JSON.stringify(cur.sample)); const b = blank(cur);
