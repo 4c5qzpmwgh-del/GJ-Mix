@@ -370,6 +370,7 @@
         if (f.type === 'num') html += `<div class="f"><label>${esc(f.label)}${f.hint ? `<span class="h">${esc(f.hint)}</span>` : ''}</label><input class="in num" data-path="${f.key}" value="${esc(v[f.key])}" inputmode="decimal"></div>`;
         else if (f.type === 'select') html += `<div class="f" style="min-width:${f.options.some(o => (o[1] || o).length > 12) ? 360 : 120}px"><label>${esc(f.label)}</label><select class="in" data-path="${f.key}">${optHtml(f.options, v[f.key])}</select></div>`;
         else if (f.type === 'cardsField') html += `<div class="f"><label>${esc(f.label)}</label>${cardsBox(f.key, v[f.key], { n: f.n, jokers: f.jokers, tiles: f.tiles, tk: f.tk })}</div>`;
+        else if (f.type === 'room') html += `<div class="f" style="min-width:210px"><label>${esc(f.label)}<span class="h">选了会自动带入底注</span></label><select class="in" data-path="${f.key}">${optHtml([['', '— 自行输入底注 —'], ...cur.rooms.map(r => [r[0], `${r[0]}　底注 ${r[1]}　准入 ${r[2]}`])], v[f.key])}</select></div>`;
         else if (f.type === 'text') html += `<div class="f"><label>${esc(f.label)}${f.hint ? `<span class="h">${esc(f.hint)}</span>` : ''}</label><input class="in" data-path="${f.key}" value="${esc(v[f.key])}" placeholder="${esc(f.hint || '')}" style="width:200px" autocomplete="off" spellcheck="false"></div>`;
         else tail.push(f);
       });
@@ -445,6 +446,7 @@
       const p = e.target.dataset.path; if (!p) return;
       setPath(p, e.target.value);
       e.target.classList.remove('ocrf'); ocrFilled.delete(p);
+      if (p === 'base' && cur.rooms) { const r = cur.rooms.find(x => x[0] === state[cur.id].room); if (r && String(r[1]) !== e.target.value.trim()) { setPath('room', ''); const sel = document.querySelector('select[data-path="room"]'); if (sel) sel.value = ''; } }
       if (e.target.dataset.kind) refreshChips(p);
       scheduleCompute();
     });
@@ -454,7 +456,11 @@
         v.fans = e.target.checked ? [...v.fans, n] : v.fans.filter(x => x !== n);
         renderMJ(); compute(); return;
       }
-      const p = e.target.dataset.path; if (p && e.target.tagName === 'SELECT') { setPath(p, e.target.value); compute(); }
+      const p = e.target.dataset.path; if (p && e.target.tagName === 'SELECT') {
+        setPath(p, e.target.value);
+        if (p === 'room') { const r = cur.rooms.find(x => x[0] === e.target.value); if (r) { setPath('base', String(r[1])); ocrFilled.delete('base'); const b = document.querySelector('input[data-path="base"]'); if (b) { b.value = r[1]; b.classList.remove('ocrf'); } } }
+        compute();
+      }
     });
     $('form').addEventListener('click', e => {
       const t = e.target;
@@ -596,6 +602,12 @@
       if (hit && hit.id !== cur.id) { pick(hit.id); notes.push(`依注单的游戏代码 ${res.info.game} 切换到「${hit.name}」`); }
       const v = state[cur.id]; ocrFilled = new Set(); let n = 0;
       const set = (path, val) => { if (val == null || val === '') return; setPath(path, String(val)); ocrFilled.add(path); n++; };
+      if (res.info.room) {
+        const norm = t => String(t).replace(/\s/g, '').replace(/[房场]$/, '');
+        const room = cur.rooms && cur.rooms.find(r => norm(r[0]) === norm(res.info.room));
+        if (room) { set('room', room[0]); set('base', room[1]); notes.push(`注单房间「${res.info.room}」→ 自动选择底注 ${room[1]}`); }
+        else if (cur.inputs.some(f => f.key === 'base')) notes.push(`注单房间「${res.info.room}」没有对应的底注资料，请手动输入底注`);
+      }
       const seatsF = cur.inputs.find(f => f.type === 'seats');
       if (seatsF && res.rows.length) {
         const has = k => seatsF.cols.some(c => c.key === k);
