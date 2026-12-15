@@ -827,10 +827,10 @@
 
         <!-- 维护范围切换：指定游戏维护 vs 全平台维护 -->
         <div class="mode-switch">
-          <button type="button" class="mode-btn active" id="modeGameBtn" onclick="setMaintenanceScope('game')">
+          <button type="button" class="mode-btn" id="modeGameBtn" onclick="setMaintenanceScope('game')">
             指定/单一游戏维护格式
           </button>
-          <button type="button" class="mode-btn" id="modePlatformBtn" onclick="setMaintenanceScope('platform')">
+          <button type="button" class="mode-btn active" id="modePlatformBtn" onclick="setMaintenanceScope('platform')">
             全平台维护格式
           </button>
         </div>
@@ -1130,7 +1130,7 @@
     let selectedGameIds = new Set();
 
     // 维护范围：'game' (单一/指定游戏维护) | 'platform' (全平台维护)
-    let maintenanceScope = 'game';
+    let maintenanceScope = 'platform';
     let fullMaintenancePlatforms = new Set();
 
     // 格式化日期时间为 datetime-local 所需字符串 YYYY-MM-DDTHH:mm
@@ -2946,6 +2946,7 @@ ${urlLine}
     // 初始化启动
     initDefaultTimes();
     initData(DEFAULT_RAW_DATA);
+    setMaintenanceScope('platform'); // 预设：全平台维护格式
     initActivityTab();
   </script>
 </body>
