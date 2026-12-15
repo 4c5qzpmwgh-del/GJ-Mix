@@ -113,6 +113,72 @@
     return c;
   }
 
+  function rawPixels(img) {
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  }
+
+  /* ---------- 扑克牌：找出牌栏里的牌，并依表格横线分到每位玩家 ---------- */
+  function readCardsIn(rgba, W, H, col) {
+    const [cx0, cx1] = col;
+    const cards = global.BC_CARDS.read(rgba, W, H, cx0, cx1);
+    // 牌栏里的横线（玩家之间的分隔线）：整栏几乎都是灰色
+    const lines = []; const x0 = cx0 + 3, x1 = cx1 - 2;
+    for (let y = 0; y < H; y++) {
+      let n = 0; for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; const v = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]; if (v < 225 && v > 60) n++; }
+      if (n > (x1 - x0) * 0.92) { if (!lines.length || y - lines[lines.length - 1] > 3) lines.push(y); }
+    }
+    return { cards, hlines: lines };
+  }
+  const SUIT_CH = { h: '♥', d: '♦', s: '♠', c: '♣' };
+  function attachCards(res, imgs) {
+    // 每张图切成数个「格」（两条横线之间），格内有 ID 就归那位玩家；没有 ID 的，最上面一格接上一张图的最后一位、最下面一格接下一张图的第一位
+    const per = imgs.map(im => {
+      const cuts = [0, ...im.hlines, im.H];
+      const bands = [];
+      for (let k = 0; k < cuts.length - 1; k++) {
+        const a = cuts[k], b = cuts[k + 1]; if (b - a < 20) continue;
+        const idl = im.idLines.find(l => l.y > a && l.y < b);
+        bands.push({ a, b, id: idl ? idl.id : null, idY: idl ? idl.y : null, cards: im.cards.filter(c => { const cy = c.card.y + c.card.h / 2; return cy > a && cy < b; }) });
+      }
+      return bands;
+    });
+    per.forEach((bands, k) => {
+      if (!bands.length) return;
+      const first = bands[0], last = bands[bands.length - 1];
+      if (!first.id && k > 0) { const pb = per[k - 1]; if (pb.length && pb[pb.length - 1].id) first.id = pb[pb.length - 1].id; }
+      if (!last.id && k < per.length - 1) { const nb = per[k + 1]; if (nb.length && nb[0].id) last.id = nb[0].id; }
+    });
+    const byId = {};
+    per.forEach((bands, k) => bands.forEach(bd => {
+      if (!bd.id) return;
+      bd.cards.forEach(c => {
+        if (!c.rank || !c.suit) { (byId[bd.id] = byId[bd.id] || []).push({ ...c, img: k, yRel: bd.idY != null ? c.card.fy - bd.idY : null, bad: true }); return; }
+        (byId[bd.id] = byId[bd.id] || []).push({ ...c, img: k, yRel: bd.idY != null ? c.card.fy - bd.idY : null });
+      });
+    }));
+    Object.keys(byId).forEach(id => {
+      const row = res.rows.find(r => r.id === id); if (!row) return;
+      const list = [];
+      byId[id].forEach(c => {
+        const cut = c.card.cutT || c.card.cutB;
+        // 不同截图重复出现的同一张牌：同点同花，或同一位置
+        const dup = list.find(o => (!c.bad && !o.bad && o.rank === c.rank && o.suit === c.suit) ||
+          (o.img !== c.img && Math.abs(o.card.x - c.card.x) < c.card.w * 0.3 && o.yRel != null && c.yRel != null && Math.abs(o.yRel - c.yRel) < c.card.w * 0.3));
+        if (!dup) { list.push(c); return; }
+        const dcut = dup.card.cutT || dup.card.cutB;
+        if ((dup.bad && !c.bad) || (dcut && !cut) || (dcut === cut && c.conf > dup.conf)) Object.assign(dup, c);
+      });
+      const good = list.filter(c => !c.bad);
+      const line = c => c.yRel != null ? Math.round(c.yRel / c.card.w) : Math.round(c.card.fy / c.card.w);
+      good.sort((p, q) => (p.yRel != null && q.yRel != null ? line(p) - line(q) : 0) || p.card.x - q.card.x);
+      row.cards = good.map(c => ({ t: SUIT_CH[c.suit] + c.rank, conf: c.conf, cut: !!(c.card.cutT || c.card.cutB) }));
+      row.hand = row.cards.map(c => c.t).join(' ');
+      row.cardsBad = list.length - good.length;
+    });
+  }
+
   /* ---------- 文字整理 ---------- */
   const NUM_RE = /^[+-]?\d[\d,]*(\.\d+)?$/;
   function cleanTok(t) {
@@ -156,12 +222,15 @@
     const w = await getWorker(onStatus);
     await w.setParameters({ tessedit_pageseg_mode: '6' });
     const res = { info: {}, header: null, rows: [], lines: [] };
-    let header = null, headerIdX = null;
+    let header = null, headerIdX = null; const cardImgs = [];
     for (let i = 0; i < srcs.length; i++) {
       onStatus && onStatus(`辨识第 ${i + 1} / ${srcs.length} 张…`);
       const img = await loadImg(srcs[i]);
+      const rgba = rawPixels(img);
       const { c, L, w: W, h: H } = grayCanvas(img);
       const masked = maskCardColumn(L, W, H);
+      // 扑克牌图片（在牌栏里）
+      const imgCards = masked && global.BC_CARDS ? readCardsIn(rgba, W, H, masked[0]) : null;
       cleanGrid(L, W, H);
       applyL(c, L);
       const scale = 2;
@@ -179,6 +248,7 @@
       const imgLines = [];
       groups.forEach(g => { const cells = cellsOf(g.w, 12); if (cells.length) imgLines.push({ y: g.y, cells, img: i }); });
       res.lines.push(...imgLines);
+      const idLines = [];
 
       for (const ln of imgLines) {
         const txt = ln.cells.map(c => c.t).join(' ');
@@ -194,7 +264,7 @@
         const kv = (re) => { const k = ln.cells.findIndex(c => re.test(c.t)); return k >= 0 && ln.cells[k + 1] ? ln.cells[k + 1].t : null; };
         let v;
         if ((v = kv(/^游戏$/))) res.info.game = v;
-        if ((v = kv(/^房间$/)) && /房/.test(v)) res.info.room = v;
+        if ((v = kv(/^房间$/)) && /房|场|体验|初级|中级|高级|至尊|王者/.test(v)) res.info.room = /[房场]$/.test(v) ? v : v + '房';
         if ((v = kv(/玩家ID|^玩家$/)) && /^\d{4,}$/.test(v)) res.info.pid = v;
         if ((v = kv(/前.*额|前余/)) && toNum(v) !== null) res.info.before = toNum(v);
         if ((v = kv(/后.*额|后余/)) && toNum(v) !== null) res.info.after = toNum(v);
@@ -235,8 +305,11 @@
         if (row.role && !/^[闲庄]$/.test(row.role)) row.role = /庄/.test(row.role) ? '庄' : /闲/.test(row.role) ? '闲' : undefined;
         if (row.s_type) row.s_type = row.s_type.replace(/\s/g, '');
         if (!res.rows.some(r => r.id === row.id)) res.rows.push(row);
+        idLines.push({ id: row.id, y: ln.y });
       }
+      if (imgCards) cardImgs.push({ i, H, idLines, ...imgCards });
     }
+    if (cardImgs.length) attachCards(res, cardImgs);
     return res;
   }
 

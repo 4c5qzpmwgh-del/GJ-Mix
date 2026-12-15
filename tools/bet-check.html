@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="../assets/theme.css">
   <script src="../assets/betcheck/engine.js"></script>
   <script src="../assets/betcheck/games.js"></script>
+  <script src="../assets/betcheck/cards-t.js"></script>
+  <script src="../assets/betcheck/cards.js"></script>
   <script src="../assets/betcheck/ocr.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -600,7 +602,7 @@
       const notes = [];
       const hit = res.info.game && GAMES.find(g => codeMatch(g, res.info.game));
       if (hit && hit.id !== cur.id) { pick(hit.id); notes.push(`依注单的游戏代码 ${res.info.game} 切换到「${hit.name}」`); }
-      const v = state[cur.id]; ocrFilled = new Set(); let n = 0;
+      const v = state[cur.id]; ocrFilled = new Set(); let n = 0, cardsN = 0; const cardsLow = [];
       const set = (path, val) => { if (val == null || val === '') return; setPath(path, String(val)); ocrFilled.add(path); n++; };
       if (res.info.room) {
         const norm = t => String(t).replace(/\s/g, '').replace(/[房场]$/, '');
@@ -620,6 +622,8 @@
           const P = k => `${seatsF.key}.${i}.${k}`;
           if (has('id')) set(P('id'), o.id);
           if (has('role') && o.role) set(P('role'), o.role);
+          const hc = seatsF.cols.find(c => c.key === 'hand');
+          if (hc && hc.type === 'cards' && o.hand) { set(P('hand'), o.hand); cardsN += o.cards.length; cardsLow.push(...o.cards.filter(c => c.conf < 1).map(c => `${o.id} 的 ${c.t}`)); }
           ['grab', 'bet', 's_type', 's_stake', 's_payout', 's_rake', 's_pnl'].forEach(k => { if (has(k) && o[k] != null) set(P(k), String(o[k]).replace(/^\+/, '')); });
         });
         // 没被填到的空白列，身份改回闲，避免多个庄
@@ -629,6 +633,7 @@
           const i = rows.findIndex(r => String(r.id || '').trim() === res.info.pid);
           if (i >= 0) { set(`${seatsF.key}.${i}.bal`, res.info.before); notes.push(`玩家 ${res.info.pid} 的「游戏前余额」${res.info.before} 填入带入`); }
         }
+        if (cardsN) notes.push(`辨识到 ${cardsN} 张扑克牌，已填入「牌」栏` + (cardsLow.length ? `；其中 ${cardsLow.join('、')} 比较不确定，请对照截图` : ''));
         notes.unshift(`辨识到 ${res.rows.length} 位玩家：${res.rows.map(o => `${o.id}${o.role ? '（' + o.role + '）' : ''}`).join('、')}`);
       }
       const slipF = cur.inputs.find(f => f.type === 'slip');
@@ -640,7 +645,7 @@
       ocrFilled.forEach(p => { const el = document.querySelector(`[data-path="${CSS.escape(p)}"]`); el && el.classList.add('ocrf'); });
       const raw = res.lines.map(l => `[图${l.img + 1}] ` + l.cells.map(c => c.t).join('  ')).join('\n');
       $('ocrBox').innerHTML = `<div class="st">${n ? `✓ 已自动填入 ${n} 个栏位（橘色底）` : '没有找到可填入的栏位'}</div>
-        <ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}${n ? '<li>牌面是图片，请对照截图在「牌」栏输入或点「选」；填入的数字也请快速看一眼</li>' : '<li>这个游戏的注单版面可能不同，可参考下方辨识原文手动输入</li>'}</ul>
+        <ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}${n ? (cardsN ? '<li>辨识结果请对照截图快速看一眼（橘色底为自动填入）</li>' : '<li>没有辨识到牌面，请对照截图在「牌」栏输入或点「选」；填入的数字也请快速看一眼</li>') : '<li>这个游戏的注单版面可能不同，可参考下方辨识原文手动输入</li>'}</ul>
         <details><summary>查看辨识原文</summary><pre>${esc(raw)}</pre></details>`;
       $('ocrBox').hidden = false;
       if (n) $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
