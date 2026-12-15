@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>注单核算 · GJ 运营工具台</title>
+  <link rel="stylesheet" href="../assets/theme.css">
+  <script src="../assets/betcheck/engine.js"></script>
+  <script src="../assets/betcheck/games.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px 24px 48px; }
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    button { font-family: var(--f-sans); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13px; font-weight: 700; padding: 7px 13px;
+      border: 1px solid var(--c-ink); background: var(--c-ink); color: var(--c-surface); cursor: pointer;
+    }
+    .btn:hover { background: var(--c-accent); border-color: var(--c-accent); }
+    .btn.ghost { background: transparent; color: var(--c-ink); border-color: var(--c-line-2); }
+    .btn.ghost:hover { border-color: var(--c-ink); background: var(--c-surface); color: var(--c-ink); }
+    .btn.sm { padding: 4px 9px; font-size: 12px; }
+
+    /* ---------- 版面 ---------- */
+    .layout { display: grid; grid-template-columns: 200px 1fr; gap: 20px; align-items: start; }
+    .side { position: sticky; top: 16px; border: 1px solid var(--c-line-2); background: var(--c-surface); }
+    .side h4 {
+      margin: 0; padding: 8px 12px; font-family: var(--f-mono); font-size: 11px; letter-spacing: .1em;
+      color: var(--c-muted); background: var(--c-bg); border-bottom: 1px solid var(--c-line);
+    }
+    .side h4:not(:first-child) { border-top: 1px solid var(--c-line); }
+    .g-btn {
+      display: flex; justify-content: space-between; align-items: center; width: 100%;
+      appearance: none; border: 0; background: transparent; text-align: left; cursor: pointer;
+      padding: 8px 12px; font-size: 13.5px; font-weight: 600; color: var(--c-ink-2); position: relative;
+    }
+    .g-btn:hover { background: var(--c-surface-2); }
+    .g-btn.on { background: var(--c-ink); color: var(--c-surface); }
+    .g-btn.on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c-accent); }
+    .g-btn .s { font-family: var(--f-mono); font-size: 10px; color: var(--c-accent); }
+
+    .main { min-width: 0; }
+    .g-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .g-head h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+    .g-head .code { font-family: var(--f-mono); font-size: 12px; color: var(--c-muted); margin-left: 8px; font-weight: 500; }
+    .tabs { display: inline-flex; border: 1px solid var(--c-ink); }
+    .tab { appearance: none; border: 0; background: var(--c-surface); padding: 7px 16px; font-size: 13px; font-weight: 700; cursor: pointer; color: var(--c-ink); }
+    .tab + .tab { border-left: 1px solid var(--c-ink); }
+    .tab.on { background: var(--c-ink); color: var(--c-surface); }
+    .tab .k { font-family: var(--f-mono); font-size: 10px; color: var(--c-accent); margin-right: 5px; }
+
+    .card { border: 1px solid var(--c-line-2); background: var(--c-surface); margin-bottom: 14px; }
+    .card-h {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 14px; border-bottom: 1px solid var(--c-line); background: var(--c-bg);
+    }
+    .card-h b { font-size: 13.5px; }
+    .card-h .idx { font-family: var(--f-mono); font-size: 11px; color: var(--c-accent); margin-right: 6px; font-weight: 700; }
+    .card-b { padding: 14px; }
+
+    /* ---------- 规则 ---------- */
+    .rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+    .rule h3 { margin: 0; font-size: 14px; }
+    .rule p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.7; color: var(--c-ink-2); }
+    .rule p:last-child { margin-bottom: 0; }
+    .rule .note { font-size: 12.5px; color: var(--c-muted); margin-top: 8px; line-height: 1.6; }
+    .rule.warn .card-h { background: #F6E9DE; }
+    table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.t th { background: var(--c-ink); color: var(--c-surface); text-align: left; padding: 6px 9px; font-weight: 700; font-size: 12px; white-space: nowrap; }
+    table.t td { padding: 6px 9px; border-bottom: 1px solid var(--c-line); vertical-align: top; }
+    table.t tr:last-child td { border-bottom: 0; }
+
+    /* ---------- 截图 ---------- */
+    .shot { display: grid; grid-template-columns: 1fr; }
+    .drop {
+      border: 1px dashed var(--c-line-2); background: var(--c-surface-2); padding: 16px; text-align: center;
+      font-size: 13px; color: var(--c-muted); cursor: pointer; outline: none;
+    }
+    .drop:focus, .drop.over { border-color: var(--c-accent); color: var(--c-ink); }
+    .drop b { color: var(--c-ink); }
+    .shot-img { position: relative; border: 1px solid var(--c-line); background: #fff; overflow: auto; max-height: 340px; }
+    .shot-img.big { max-height: none; }
+    .shot-img img { display: block; max-width: 100%; }
+    .shot-img.big img { max-width: none; }
+
+    /* ---------- 表单 ---------- */
+    .fields { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+    .f { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+    .f > label { font-size: 12px; font-weight: 700; color: var(--c-ink-2); }
+    .f > label .h { font-weight: 500; color: var(--c-faint); margin-left: 4px; }
+    .f.wide { flex: 1 1 100%; }
+    input.in, select.in {
+      font-family: var(--f-sans); font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--c-line-2);
+      background: #fff; color: var(--c-ink); border-radius: var(--r); min-width: 0; width: 100%;
+    }
+    input.in.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+    input.in.err { border-color: var(--c-danger); background: #FBF1EF; }
+    .cards-in { display: flex; flex-direction: column; gap: 3px; min-width: 210px; }
+    .cards-in .row { display: flex; gap: 4px; }
+    .cards-in .pick { flex: none; padding: 0 8px; border: 1px solid var(--c-line-2); background: var(--c-surface-2); cursor: pointer; font-size: 12px; font-weight: 700; }
+    .cards-in .pick:hover { border-color: var(--c-ink); }
+    .chips { display: flex; flex-wrap: wrap; gap: 3px; min-height: 22px; align-items: center; }
+    .pc {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 22px; padding: 0 4px;
+      font-family: var(--f-mono); font-size: 12.5px; font-weight: 700; background: #fff;
+      border: 1px solid var(--c-line-2); color: var(--c-ink);
+    }
+    .pc.red { color: #C8231B; }
+    .pc.jk { color: var(--c-accent-2); min-width: 38px; }
+    .chips .msg { font-size: 11.5px; color: var(--c-danger); }
+    .chips .ty { font-size: 12px; font-weight: 800; color: var(--c-accent-2); margin-left: 4px; }
+
+    .seats { overflow-x: auto; }
+    .seats table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .seats th { text-align: left; font-size: 11.5px; font-weight: 700; padding: 6px 6px; background: var(--c-ink); color: var(--c-surface); white-space: nowrap; }
+    .seats th.slip { background: #3B3A36; }
+    .seats th.grp { text-align: center; font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .08em; padding: 3px; }
+    .seats th.grp.slip { background: var(--c-accent); }
+    .seats td { padding: 5px 6px; border-bottom: 1px solid var(--c-line); vertical-align: top; }
+    .seats td.slip { background: #F4EEE6; }
+    .seats td.ops { width: 28px; text-align: center; }
+    .x { appearance: none; border: 0; background: transparent; cursor: pointer; color: var(--c-faint); font-size: 15px; line-height: 1; padding: 4px; }
+    .x:hover { color: var(--c-danger); }
+
+    .bets { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+    .bets.dense { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+    .bet { display: flex; flex-direction: column; gap: 3px; }
+    .bet label { font-size: 12px; font-weight: 700; color: var(--c-ink-2); }
+
+    .chiplist { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tog {
+      appearance: none; border: 1px solid var(--c-line-2); background: #fff; padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--c-ink-2);
+    }
+    .tog:hover { border-color: var(--c-ink); }
+    .tog.on { background: var(--c-ink); border-color: var(--c-ink); color: var(--c-surface); }
+    .dice { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .die { display: flex; gap: 3px; }
+    .die .tog { width: 34px; padding: 5px 0; font-family: var(--f-mono); }
+
+    .mj { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+    .mj fieldset { border: 1px solid var(--c-line); margin: 0; padding: 8px 10px; background: #fff; }
+    .mj legend { font-family: var(--f-mono); font-size: 11px; font-weight: 700; padding: 0 4px; color: var(--c-accent-2); }
+    .mj label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin: 2px 10px 2px 0; cursor: pointer; }
+    .mj label.ex { color: var(--c-faint); text-decoration: line-through; }
+
+    .slipbox { background: #F4EEE6; border-top: 2px solid var(--c-accent); }
+
+    /* ---------- 选牌器 ---------- */
+    .picker {
+      position: absolute; z-index: 20; background: var(--c-surface); border: 1px solid var(--c-ink);
+      box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 8px; display: none;
+    }
+    .picker.show { display: block; }
+    .picker .pr { display: flex; gap: 3px; margin-bottom: 3px; }
+    .picker button { width: 32px; height: 28px; border: 1px solid var(--c-line-2); background: #fff; cursor: pointer; font-family: var(--f-mono); font-size: 12.5px; font-weight: 700; }
+    .picker button:hover { border-color: var(--c-ink); background: var(--c-surface-2); }
+    .picker button.red { color: #C8231B; }
+    .picker .ft { display: flex; gap: 4px; margin-top: 6px; }
+    .picker .ft button { width: auto; padding: 0 9px; font-family: var(--f-sans); }
+
+    /* ---------- 结果 ---------- */
+    .verdict { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-left: 6px solid var(--c-line-2); background: var(--c-surface); border-top: 1px solid var(--c-line-2); border-right: 1px solid var(--c-line-2); border-bottom: 1px solid var(--c-line-2); margin-bottom: 14px; }
+    .verdict .big { font-size: 18px; font-weight: 800; }
+    .verdict.ok { border-left-color: var(--c-ok); }
+    .verdict.ok .big { color: var(--c-ok); }
+    .verdict.bad { border-left-color: var(--c-danger); }
+    .verdict.bad .big { color: var(--c-danger); }
+    .verdict.info { border-left-color: var(--c-ink); }
+    .verdict ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; }
+    .verdict .sub { font-size: 13px; color: var(--c-muted); margin-top: 2px; }
+    .verdict .act { margin-left: auto; flex: none; }
+
+    .res { overflow-x: auto; }
+    .res table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .res th { text-align: left; font-size: 11.5px; padding: 7px 9px; background: var(--c-ink); color: var(--c-surface); white-space: nowrap; }
+    .res td { padding: 7px 9px; border-bottom: 1px solid var(--c-line); white-space: nowrap; }
+    .res td.m { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
+    .res th.m { text-align: right; }
+    .res tr.tot td { font-weight: 800; background: var(--c-bg); }
+    .ck { display: block; font-size: 11px; font-weight: 700; margin-top: 2px; }
+    .ck.ok { color: var(--c-ok); }
+    .ck.bad { color: var(--c-danger); }
+    .ck.tail { color: var(--c-warn); }
+    td.badcell { background: #FBEAE7; }
+    .pos { color: var(--c-ok); } .neg { color: var(--c-danger); }
+
+    ol.steps { margin: 0; padding-left: 0; list-style: none; font-size: 13.5px; line-height: 1.8; counter-reset: none; }
+    ol.steps li { padding: 3px 0; border-bottom: 1px dotted var(--c-line); }
+    ol.steps li:last-child { border-bottom: 0; }
+    ol.steps b { color: var(--c-ink); }
+    .dim { color: var(--c-muted); font-size: 12.5px; }
+    .warn-t { color: var(--c-warn); font-weight: 700; }
+    .warns { margin: 0 0 14px; padding: 10px 14px; background: #F6E9DE; border-left: 4px solid var(--c-accent); font-size: 13px; line-height: 1.7; }
+    .warns div::before { content: "! "; font-weight: 800; color: var(--c-accent); }
+
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 30; background: var(--c-ink); color: var(--c-surface);
+      border-left: 4px solid var(--c-accent); font-family: var(--f-mono); font-size: 12px; padding: 10px 14px;
+      opacity: 0; transform: translateY(6px); transition: all .2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: none; }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .side { position: static; display: flex; flex-wrap: wrap; }
+      .side h4 { display: none; }
+      .g-btn { width: auto; }
+      .rules { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="tool-head">
+      <div>
+        <div class="tool-code">06 · Bet Check</div>
+        <h1>注单核算</h1>
+        <p>选游戏 → 贴注单截图对照 → 输入牌面与下注 → 自动算出正确结算，并与注单逐栏比对。</p>
+      </div>
+    </div>
+
+    <div class="layout">
+      <nav class="side" id="side"></nav>
+      <section class="main">
+        <div class="g-head">
+          <h2 id="gName">—</h2>
+          <div class="tabs">
+            <button class="tab" data-tab="calc"><span class="k">A</span>注单核算</button>
+            <button class="tab" data-tab="rules"><span class="k">B</span>规则说明</button>
+          </div>
+        </div>
+        <div id="panelRules" hidden><div class="rules" id="rules"></div></div>
+        <div id="panelCalc" hidden>
+          <div class="card">
+            <div class="card-h"><span><span class="idx">01</span><b>注单截图</b> <span class="dim">　仅在本机浏览器显示，不会上传</span></span>
+              <span><button class="btn ghost sm" id="shotBig" hidden>放大 / 缩小</button> <button class="btn ghost sm" id="shotClr" hidden>移除</button></span>
+            </div>
+            <div class="card-b shot">
+              <div class="drop" id="drop" tabindex="0">点这里后按 <b>Ctrl + V</b> 贴上截图，或把图片拖进来</div>
+              <div class="shot-img" id="shotBox" hidden><img id="shotImg" alt="注单截图"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><span><span class="idx">02</span><b>输入牌局与注单</b> <span class="dim">　牌面可写 ♥8 / 8h / 红桃8，或点「选」</span></span>
+              <span><button class="btn ghost sm" id="sampleBtn" hidden>载入样本注单</button> <button class="btn ghost sm" id="clearBtn">清空</button></span>
+            </div>
+            <div class="card-b" id="form"></div>
+          </div>
+          <div id="result"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="picker" id="picker"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (function () {
+    'use strict';
+    const B = window.BC, GAMES = window.BC_GAMES;
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const state = {};          // 每款游戏各自的输入
+    let cur = null, tab = 'calc';
+
+    function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1600); }
+
+    /* ---------------- 侧栏 ---------------- */
+    const GROUPS = { '对战': '对战类 · 庄闲', '百人': '百人类', '转盘': '转盘类' };
+    $('side').innerHTML = Object.keys(GROUPS).map(g =>
+      `<h4>${GROUPS[g]}</h4>` + GAMES.filter(x => x.group === g).map(x =>
+        `<button class="g-btn" data-g="${x.id}">${x.name}${x.sample ? '<span class="s">样本</span>' : ''}</button>`).join('')).join('');
+    $('side').addEventListener('click', e => { const b = e.target.closest('.g-btn'); if (b) pick(b.dataset.g); });
+    document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+    function setTab(t) {
+      tab = t;
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+      $('panelRules').hidden = t !== 'rules'; $('panelCalc').hidden = t !== 'calc';
+      history.replaceState(null, '', `#${cur.id}/${t}`);
+    }
+
+    function pick(id) {
+      cur = GAMES.find(g => g.id === id) || GAMES[0];
+      document.querySelectorAll('.g-btn').forEach(b => b.classList.toggle('on', b.dataset.g === cur.id));
+      $('gName').innerHTML = esc(cur.name) + (cur.code ? `<span class="code">${esc(cur.code)}</span>` : '');
+      $('sampleBtn').hidden = !cur.sample;
+      if (!state[cur.id]) state[cur.id] = blank(cur);
+      renderRules(); renderForm(); compute();
+      setTab(tab);
+    }
+
+    /* ---------------- 规则 ---------------- */
+    function renderRules() {
+      $('rules').innerHTML = cur.rules.map((r, i) => `
+        <div class="card rule${/⚠/.test(r.t) ? ' warn' : ''}">
+          <div class="card-h"><span><span class="idx">${String(i + 1).padStart(2, '0')}</span><b>${esc(r.t)}</b></span></div>
+          <div class="card-b">
+            ${(r.p || []).map(p => `<p>${esc(p)}</p>`).join('')}
+            ${r.table ? `<table class="t"><thead><tr>${r.table.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+              <tbody>${r.table.rows.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}
+            ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
+          </div>
+        </div>`).join('');
+    }
+
+    /* ---------------- 表单 ---------------- */
+    function blank(g) {
+      const v = {};
+      g.inputs.forEach(f => {
+        if (f.type === 'seats') v[f.key] = Array.from({ length: f.rows }, (_, i) => ({ role: i === f.rows - 1 && f.cols.some(c => c.key === 'role') ? '庄' : (f.cols.find(c => c.key === 'role') ? '闲' : undefined) }));
+        else if (f.type === 'bets') v[f.key] = {};
+        else if (f.type === 'multi' || f.type === 'mj') v[f.key] = [];
+        else if (f.type === 'dice') v[f.key] = [null, null, null];
+        else if (f.type === 'select') v[f.key] = f.options[0][0] ?? f.options[0];
+        else if (f.type === 'slip') v.slip = {};
+        else v[f.key] = '';
+      });
+      if (!v.slip) v.slip = {};
+      return v;
+    }
+
+    function optHtml(opts, val) {
+      return opts.map(o => { const [k, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}"${String(k) === String(val) ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+    }
+
+    function cardsBox(path, val, opt) {
+      return `<div class="cards-in"><div class="row">
+          <input class="in" data-path="${path}" data-kind="${opt.tiles ? 'tiles' : 'cards'}" data-n="${opt.n || ''}" data-jk="${opt.jokers ? 1 : ''}" value="${esc(val || '')}" placeholder="${opt.tiles ? '如 2 8 / 9 白' : '如 ♥8 ♣K 8h'}" autocomplete="off" spellcheck="false">
+          ${opt.tiles ? '' : `<button type="button" class="pick" data-pick="${path}">选</button>`}
+        </div><div class="chips" data-chips="${path}"></div></div>`;
+    }
+
+    function renderForm() {
+      const v = state[cur.id];
+      let html = '<div class="fields">';
+      const tail = [];
+      cur.inputs.forEach(f => {
+        if (f.type === 'num') html += `<div class="f"><label>${esc(f.label)}${f.hint ? `<span class="h">${esc(f.hint)}</span>` : ''}</label><input class="in num" data-path="${f.key}" value="${esc(v[f.key])}" inputmode="decimal"></div>`;
+        else if (f.type === 'select') html += `<div class="f" style="min-width:${f.options.some(o => (o[1] || o).length > 12) ? 360 : 120}px"><label>${esc(f.label)}</label><select class="in" data-path="${f.key}">${optHtml(f.options, v[f.key])}</select></div>`;
+        else if (f.type === 'cardsField') html += `<div class="f"><label>${esc(f.label)}</label>${cardsBox(f.key, v[f.key], { n: f.n, jokers: f.jokers })}</div>`;
+        else tail.push(f);
+      });
+      html += '</div>';
+      tail.forEach(f => { html += `<div style="margin-top:16px">${renderBlock(f, v)}</div>`; });
+      $('form').innerHTML = html;
+      refreshChips();
+    }
+
+    function renderBlock(f, v) {
+      if (f.type === 'seats') {
+        const cols = f.cols, inCols = cols.filter(c => !c.slip), sCols = cols.filter(c => c.slip);
+        const rows = v[f.key];
+        return `<div class="seats"><table>
+          <thead><tr><th colspan="${inCols.length}" class="grp">牌局</th><th colspan="${sCols.length}" class="grp slip">注单上的数字（选填，用于比对）</th><th class="grp"></th></tr>
+          <tr>${inCols.map(c => `<th>${esc(c.label)}</th>`).join('')}${sCols.map(c => `<th class="slip">${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
+          <tbody>${rows.map((r, i) => `<tr>${cols.map(c => {
+            const p = `${f.key}.${i}.${c.key}`;
+            let cell;
+            if (c.type === 'cards') cell = cardsBox(p, r[c.key], { n: f.cardN, jokers: f.jokers });
+            else if (c.type === 'tiles') cell = cardsBox(p, r[c.key], { tiles: true, n: 2 });
+            else if (c.type === 'select') cell = `<select class="in" data-path="${p}" style="width:${c.w || 70}px">${optHtml(c.options, r[c.key])}</select>`;
+            else cell = `<input class="in${c.type === 'num' ? ' num' : ''}" data-path="${p}" value="${esc(r[c.key] ?? '')}" style="width:${c.w || 82}px"${c.hint ? ` title="${esc(c.hint)}" placeholder="${c.key === 'bal' ? '选填' : ''}"` : ''}>`;
+            return `<td class="${c.slip ? 'slip' : ''}">${cell}</td>`;
+          }).join('')}<td class="ops"><button class="x" data-del="${f.key}.${i}" title="删除这一行">×</button></td></tr>`).join('')}</tbody>
+        </table></div>
+        <div style="margin-top:8px"><button class="btn ghost sm" data-add="${f.key}">+ 加一行</button></div>`;
+      }
+      if (f.type === 'bets') {
+        const b = v[f.key];
+        return `<div class="f wide"><label>${esc(f.label)}</label><div class="bets${f.dense ? ' dense' : ''}">${f.points.map(p =>
+          `<div class="bet"><label>${esc(p.l)}</label><input class="in num" data-path="${f.key}.${p.k}" value="${esc(b[p.k] ?? '')}" inputmode="decimal" placeholder="0"></div>`).join('')}</div></div>`;
+      }
+      if (f.type === 'multi') {
+        const on = new Set(v[f.key]);
+        return `<div class="f wide"><label>${esc(f.label)}</label><div class="chiplist">${f.options.map(([k, l]) =>
+          `<button type="button" class="tog${on.has(k) ? ' on' : ''}" data-multi="${f.key}" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
+      }
+      if (f.type === 'dice') {
+        const d = v[f.key];
+        return `<div class="f wide"><label>${esc(f.label)}</label><div class="dice">${[0, 1, 2].map(i =>
+          `<div class="die">${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" class="tog${d[i] === n ? ' on' : ''}" data-die="${f.key}.${i}" data-v="${n}">${n}</button>`).join('')}</div>`).join('<span class="dim">·</span>')}</div></div>`;
+      }
+      if (f.type === 'mj') return `<div class="f wide"><label>胡牌番型（勾选后自动排除「不计番」）</label><div class="mj" id="mjBox"></div></div>`;
+      if (f.type === 'slip') {
+        return `<div class="card-b slipbox" style="margin:0 -14px -14px"><div class="fields">${f.fields.map(x =>
+          `<div class="f"><label>注单 · ${esc(x.label)}</label><input class="in num" data-path="slip.${x.key}" value="${esc(v.slip[x.key] ?? '')}" inputmode="decimal" placeholder="选填"></div>`).join('')}
+          <div class="dim" style="align-self:center">填入注单上的数字即可比对；不填就只算正确结果</div></div></div>`;
+      }
+      return '';
+    }
+
+    // MJ 区块（独立渲染以便即时显示「不计番」）
+    function renderMJ() {
+      const box = $('mjBox'); if (!box) return;
+      const g = window.BC_GAMES.find(x => x.id === 'mj2');
+      const fansRule = g.rules.filter(r => /番$/.test(r.t));
+      const v = state[cur.id]; const picked = new Set(v.fans);
+      const excl = new Set();
+      fansRule.forEach(r => r.table.rows.forEach(([n, , x]) => { if (picked.has(n) && x !== '—') x.split('、').forEach(e => excl.add(e)); }));
+      box.innerHTML = fansRule.map(r => `<fieldset><legend>${esc(r.t)}</legend>${r.table.rows.map(([n]) =>
+        `<label class="${excl.has(n) && picked.has(n) ? 'ex' : ''}" title="${esc(r.table.rows.find(x => x[0] === n)[1])}"><input type="checkbox" data-mj="${esc(n)}"${picked.has(n) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</fieldset>`).join('');
+    }
+
+    function setPath(path, val) {
+      const v = state[cur.id]; const parts = path.split('.');
+      let o = v; for (let i = 0; i < parts.length - 1; i++) { o = o[parts[i]] ?? (o[parts[i]] = {}); }
+      o[parts[parts.length - 1]] = val;
+    }
+    function getPath(path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), state[cur.id]); }
+
+    $('form').addEventListener('input', e => {
+      const p = e.target.dataset.path; if (!p) return;
+      setPath(p, e.target.value);
+      if (e.target.dataset.kind) refreshChips(p);
+      scheduleCompute();
+    });
+    $('form').addEventListener('change', e => {
+      if (e.target.dataset.mj) {
+        const v = state[cur.id]; const n = e.target.dataset.mj;
+        v.fans = e.target.checked ? [...v.fans, n] : v.fans.filter(x => x !== n);
+        renderMJ(); compute(); return;
+      }
+      const p = e.target.dataset.path; if (p && e.target.tagName === 'SELECT') { setPath(p, e.target.value); compute(); }
+    });
+    $('form').addEventListener('click', e => {
+      const t = e.target;
+      if (t.dataset.add) { state[cur.id][t.dataset.add].push({ role: '闲' }); renderForm(); compute(); return; }
+      if (t.dataset.del) { const [k, i] = t.dataset.del.split('.'); state[cur.id][k].splice(+i, 1); renderForm(); compute(); return; }
+      if (t.dataset.multi) { const arr = state[cur.id][t.dataset.multi]; const k = t.dataset.v; const i = arr.indexOf(k); i >= 0 ? arr.splice(i, 1) : arr.push(k); t.classList.toggle('on'); compute(); return; }
+      if (t.dataset.die) { const [k, i] = t.dataset.die.split('.'); const n = +t.dataset.v; const d = state[cur.id][k]; d[i] = d[i] === n ? null : n; t.parentNode.querySelectorAll('.tog').forEach(b => b.classList.toggle('on', +b.dataset.v === d[i])); compute(); return; }
+      if (t.dataset.pick) { openPicker(t.dataset.pick, t); }
+    });
+
+    function refreshChips(only) {
+      document.querySelectorAll('[data-chips]').forEach(box => {
+        const p = box.dataset.chips; if (only && only !== p) return;
+        const input = document.querySelector(`input[data-path="${CSS.escape(p)}"]`);
+        const val = getPath(p) || '';
+        if (!String(val).trim()) { box.innerHTML = ''; input && input.classList.remove('err'); return; }
+        if (input.dataset.kind === 'tiles') {
+          const r = B.parseTiles(val, 2);
+          box.innerHTML = r.tiles.map(t => `<span class="pc">${B.tileTxt(t)}</span>`).join('') + (r.error ? `<span class="msg">${esc(r.error)}</span>` : r.tiles.length === 2 ? `<span class="ty">${B.erba(r.tiles).name}</span>` : '');
+          input.classList.toggle('err', !!r.error); return;
+        }
+        const n = +input.dataset.n || 0;
+        const r = B.parseCards(val, { jokers: !!input.dataset.jk, n });
+        box.innerHTML = r.cards.map(c => `<span class="pc${c.joker ? ' jk' : c.s === 1 || c.s === 3 ? ' red' : ''}">${B.cardTxt(c)}</span>`).join('') + (r.error ? `<span class="msg">${esc(r.error)}</span>` : '');
+        input.classList.toggle('err', !!r.error);
+      });
+      renderMJ();
+    }
+
+    /* ---------------- 选牌器 ---------------- */
+    let pickTarget = null;
+    function openPicker(path, btn) {
+      pickTarget = path;
+      const input = document.querySelector(`input[data-path="${CSS.escape(path)}"]`);
+      const pk = $('picker');
+      pk.innerHTML = [0, 1, 2, 3].map(s => `<div class="pr">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(r =>
+        `<button class="${s % 2 ? 'red' : ''}" data-c="${B.SUIT_SYM[s]}${B.rankTxt(r)}">${B.SUIT_SYM[s]}${B.rankTxt(r)}</button>`).join('')}</div>`).join('') +
+        `<div class="ft">${input.dataset.jk ? '<button data-c="大王">大王</button><button data-c="小王">小王</button>' : ''}<button data-op="back">⌫ 退一张</button><button data-op="clr">清空</button><button data-op="done">完成</button></div>`;
+      const r = btn.getBoundingClientRect();
+      pk.classList.add('show');
+      const w = pk.offsetWidth;
+      pk.style.left = Math.max(8, Math.min(window.scrollX + r.right - w, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px';
+      pk.style.top = (window.scrollY + r.bottom + 4) + 'px';
+    }
+    $('picker').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !pickTarget) return;
+      const input = document.querySelector(`input[data-path="${CSS.escape(pickTarget)}"]`);
+      let val = getPath(pickTarget) || '';
+      if (b.dataset.c) val = (String(val).trim() + ' ' + b.dataset.c).trim();
+      else if (b.dataset.op === 'back') { const r = B.parseCards(val, { jokers: true }); r.cards.pop(); val = r.cards.map(B.cardTxt).join(' '); }
+      else if (b.dataset.op === 'clr') val = '';
+      else if (b.dataset.op === 'done') { $('picker').classList.remove('show'); pickTarget = null; return; }
+      setPath(pickTarget, val); input.value = val; refreshChips(pickTarget); scheduleCompute();
+      const n = +input.dataset.n; if (n && B.parseCards(val, { jokers: true }).cards.length >= n) { $('picker').classList.remove('show'); pickTarget = null; }
+    });
+    document.addEventListener('mousedown', e => { if (!e.target.closest('#picker') && !e.target.closest('[data-pick]')) $('picker').classList.remove('show'); });
+
+    /* ---------------- 截图 ---------------- */
+    const drop = $('drop');
+    function showShot(file) {
+      if (!file || !/^image\//.test(file.type)) return toast('请贴上图片');
+      const url = URL.createObjectURL(file);
+      $('shotImg').src = url; $('shotBox').hidden = false; $('shotBig').hidden = false; $('shotClr').hidden = false;
+      drop.innerHTML = '已贴上截图。可再按 <b>Ctrl + V</b> 换一张';
+    }
+    document.addEventListener('paste', e => {
+      if (tab !== 'calc') return;
+      const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+      if (item) { e.preventDefault(); showShot(item.getAsFile()); }
+    });
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); showShot(e.dataTransfer.files[0]); });
+    drop.addEventListener('click', () => drop.focus());
+    $('shotBig').addEventListener('click', () => $('shotBox').classList.toggle('big'));
+    $('shotClr').addEventListener('click', () => { $('shotImg').removeAttribute('src'); $('shotBox').hidden = true; $('shotBig').hidden = true; $('shotClr').hidden = true; drop.innerHTML = '点这里后按 <b>Ctrl + V</b> 贴上截图，或把图片拖进来'; });
+
+    $('sampleBtn').addEventListener('click', () => {
+      const s = JSON.parse(JSON.stringify(cur.sample)); const b = blank(cur);
+      state[cur.id] = Object.assign(b, s); renderForm(); compute(); toast('已载入样本注单');
+    });
+    $('clearBtn').addEventListener('click', () => { state[cur.id] = blank(cur); renderForm(); compute(); });
+
+    /* ---------------- 核算 & 比对 ---------------- */
+    let timer;
+    function scheduleCompute() { clearTimeout(timer); timer = setTimeout(compute, 180); }
+
+    const normType = s => String(s ?? '').replace(/\s|·.*$/g, '').replace(/点$/, '点');
+    function cmpMoney(calc, slipRaw) {
+      const s = B.num(slipRaw); if (isNaN(s)) return null;
+      const c = B.tr2(calc); const d = Math.abs(c - s);
+      if (d < 0.005) return { st: 'ok', s, c };
+      if (d < 0.0151) return { st: 'tail', s, c, d };
+      return { st: 'bad', s, c, d };
+    }
+
+    let lastReport = '';
+    function compute() {
+      const v = JSON.parse(JSON.stringify(state[cur.id]));
+      let out;
+      try { out = cur.compute(v); } catch (err) { console.error(err); out = { warns: ['计算出错：' + err.message], rows: [], steps: [], cols: [] }; }
+      const hasInput = JSON.stringify(state[cur.id]) !== JSON.stringify(blank(cur));
+      if (!hasInput) { $('result').innerHTML = `<div class="verdict info"><div><div class="big">等待输入</div><div class="sub">输入牌面、下注后，下方会即时算出正确结果；填入注单数字就会逐栏比对。${cur.sample ? '可先点「载入样本注单」看看效果。' : ''}</div></div></div>`; return; }
+
+      const issues = [], tails = []; let compared = 0;
+      // 行比对
+      const rowsHtml = (out.rows || []).map(r => {
+        const src = r.src || {};
+        return '<tr>' + out.cols.map(c => {
+          const val = r.cells[c.key];
+          let txt = c.money ? B.fmt(val) : esc(val ?? '');
+          if (c.key === 'pnl' || c.key === 'win') txt = `<span class="${val > 0 ? 'pos' : val < 0 ? 'neg' : ''}">${val > 0 ? '+' : ''}${B.fmt(val)}</span>`;
+          let ck = '', cls = c.money ? 'm' : '';
+          if (c.cmp && src[c.cmp] !== undefined && String(src[c.cmp]).trim() !== '') {
+            compared++;
+            if (c.money) {
+              const m = cmpMoney(val, src[c.cmp]);
+              if (m) {
+                if (m.st === 'ok') ck = '<span class="ck ok">✓ 注单相符</span>';
+                else if (m.st === 'tail') { ck = `<span class="ck tail">≈ 注单 ${m.s.toFixed(2)}（尾差 ${m.d.toFixed(2)}）</span>`; tails.push(`${stripTags(r.cells.who)} ${c.label}：注单 ${m.s.toFixed(2)}，计算 ${m.c.toFixed(2)}（差 ${m.d.toFixed(2)}，属截断/四舍五入尾差）`); }
+                else { ck = `<span class="ck bad">✗ 注单 ${m.s.toFixed(2)}</span>`; cls += ' badcell'; issues.push(`<b>${stripTags(r.cells.who)}</b> 的「${c.label}」：注单为 <b>${m.s.toFixed(2)}</b>，按规则应为 <b>${m.c.toFixed(2)}</b>（差 ${(m.s - m.c).toFixed(2)}）`); }
+              }
+            } else {
+              const want = r.cells.typeName || r.cells[c.key];
+              if (normType(src[c.cmp]) === normType(want)) ck = '<span class="ck ok">✓ 注单相符</span>';
+              else { ck = `<span class="ck bad">✗ 注单 ${esc(src[c.cmp])}</span>`; cls += ' badcell'; issues.push(`<b>${stripTags(r.cells.who)}</b> 的「牌型」：注单为 <b>${esc(src[c.cmp])}</b>，按牌面应为 <b>${esc(want)}</b>`); }
+            }
+          }
+          return `<td class="${cls}">${txt}${ck}</td>`;
+        }).join('') + '</tr>';
+      }).join('');
+
+      // 合计比对
+      let totHtml = '';
+      const slipF = cur.inputs.find(f => f.type === 'slip');
+      if (out.totals && slipF) {
+        totHtml = `<div class="res" style="margin-top:12px"><table><thead><tr><th>合计</th>${slipF.fields.map(f => `<th class="m">${esc(f.label)}</th>`).join('')}</tr></thead><tbody><tr class="tot"><td>按规则计算</td>${slipF.fields.map(f => {
+          const val = out.totals[f.key]; if (val === undefined) return '<td class="m">—</td>';
+          const raw = (state[cur.id].slip || {})[f.key];
+          let ck = '', cls = 'm';
+          if (raw !== undefined && String(raw).trim() !== '') {
+            compared++;
+            const m = f.key === 'fan' ? (B.num(raw) === val ? { st: 'ok' } : { st: 'bad', s: B.num(raw), c: val }) : cmpMoney(val, raw);
+            if (m && m.st === 'ok') ck = '<span class="ck ok">✓ 注单相符</span>';
+            else if (m && m.st === 'tail') { ck = `<span class="ck tail">≈ 注单 ${m.s.toFixed(2)}</span>`; tails.push(`${f.label}：注单 ${m.s.toFixed(2)}，计算 ${m.c.toFixed(2)}（尾差 ${m.d.toFixed(2)}）`); }
+            else if (m) { ck = `<span class="ck bad">✗ 注单 ${raw}</span>`; cls += ' badcell'; issues.push(`「${f.label}」：注单为 <b>${esc(raw)}</b>，按规则应为 <b>${f.key === 'fan' ? val : B.fmt(val)}</b>${f.key === 'fan' ? '' : `（差 ${(m.s - B.tr2(m.c)).toFixed(2)}）`}`); }
+          }
+          const t = f.key === 'fan' ? val : f.key === 'pnl' ? `<span class="${val > 0 ? 'pos' : val < 0 ? 'neg' : ''}">${val > 0 ? '+' : ''}${B.fmt(val)}</span>` : B.fmt(val);
+          return `<td class="${cls}">${t}${ck}</td>`;
+        }).join('')}</tr></tbody></table></div>`;
+      }
+
+      const warns = (out.warns || []);
+      const blocking = warns.filter(w => !/^⚠/.test(w));
+      let verdict;
+      if (blocking.length && !(out.rows || []).length) verdict = `<div class="verdict info"><div><div class="big">资料还不完整</div><div class="sub">请依下方提示补齐输入。</div></div></div>`;
+      else if (issues.length) verdict = `<div class="verdict bad"><div><div class="big">✗ 结算不正确 · ${issues.length} 处不一致</div><ul>${issues.map(x => `<li>${x}</li>`).join('')}</ul><div class="sub">差异原因请对照下方「计算过程」。${tails.length ? `另有 ${tails.length} 处 0.01 尾差。` : ''}</div></div><button class="btn ghost sm act" id="copyRep">复制核算结果</button></div>`;
+      else if (compared) verdict = `<div class="verdict ok"><div><div class="big">✓ 结算正确</div><div class="sub">已比对 ${compared} 个栏位，全部与规则计算一致${tails.length ? `（其中 ${tails.length} 处为 0.01 尾差，属小数截断差异）` : ''}。计算过程如下。</div></div><button class="btn ghost sm act" id="copyRep">复制核算结果</button></div>`;
+      else verdict = `<div class="verdict info"><div><div class="big">已算出正确结算</div><div class="sub">在输入区的「注单」栏填入注单上的数字，即可自动判断对错。</div></div><button class="btn ghost sm act" id="copyRep">复制核算结果</button></div>`;
+
+      const table = (out.rows || []).length ? `<div class="res"><table><thead><tr>${out.cols.map(c => `<th class="${c.money ? 'm' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div>` : '';
+
+      $('result').innerHTML = verdict +
+        (warns.length ? `<div class="warns">${warns.map(w => `<div>${esc(w).replace(/^!?\s*/, '')}</div>`).join('')}</div>` : '') +
+        ((out.rows || []).length || out.totals ? `<div class="card"><div class="card-h"><span><span class="idx">03</span><b>正确结算</b></span><span class="dim">金额：精确值截断至两位小数</span></div><div class="card-b">${table}${totHtml}</div></div>` : '') +
+        ((out.steps || []).length ? `<div class="card"><div class="card-h"><span><span class="idx">04</span><b>计算过程</b></span></div><div class="card-b"><ol class="steps">${out.steps.map(s => `<li>${s}</li>`).join('')}</ol></div></div>` : '');
+
+      lastReport = [
+        `【${cur.name} 注单核算】`,
+        issues.length ? `结论：结算不正确（${issues.length} 处）` : compared ? '结论：结算正确' : '结论：已按规则算出正确结算（未填注单数字比对）',
+        ...issues.map(x => '・' + stripTags(x)),
+        ...(tails.length ? ['尾差：', ...tails.map(x => '・' + x)] : []),
+        '', '计算过程：', ...(out.steps || []).map(s => stripTags(s).replace(/\s+/g, ' ').trim()),
+      ].join('\n');
+      const cb = $('copyRep'); if (cb) cb.addEventListener('click', () => navigator.clipboard.writeText(lastReport).then(() => toast('已复制核算结果')));
+    }
+    function stripTags(s) { const d = document.createElement('div'); d.innerHTML = String(s); return d.textContent; }
+
+    /* ---------------- 启动 ---------------- */
+    const [hg, ht] = location.hash.slice(1).split('/');
+    if (ht === 'rules') tab = 'rules';
+    pick(hg || GAMES[0].id);
+  })();
+  </script>
+</body>
+</html>

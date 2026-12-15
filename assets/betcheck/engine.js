@@ -1,0 +1,292 @@
+/* ==========================================================
+   注单核算 · 计算引擎
+   牌面解析、各游戏牌型判定、金额截断（与后台一致：算到精确值后截断两位小数）
+   ========================================================== */
+(function (global) {
+  'use strict';
+
+  /* ---------------- 金额 ---------------- */
+  // 后台显示为「精确值截断到两位」：87.4286 → 87.42（不四舍五入）
+  function tr2(x) {
+    if (!isFinite(x)) return x;
+    const s = x < 0 ? -1 : 1;
+    return s * Math.floor(Math.abs(x) * 100 + 1e-6) / 100;
+  }
+  function fmt(x, d = 2) {
+    if (x === null || x === undefined || x === '' || !isFinite(x)) return '—';
+    const t = tr2(x);
+    return (Object.is(t, -0) ? 0 : t).toFixed(d);
+  }
+  // 精确值（最多 4 位）用于计算过程
+  function fx(x) {
+    if (!isFinite(x)) return String(x);
+    const r = Math.round(x * 10000) / 10000;
+    return String(r);
+  }
+  function num(v) {
+    if (v === null || v === undefined) return NaN;
+    const s = String(v).replace(/[,，\s]/g, '').replace(/^\+/, '');
+    if (s === '' || s === '-' || s === '--') return NaN;
+    return Number(s);
+  }
+
+  /* ---------------- 扑克牌 ---------------- */
+  // s: 0 黑桃 1 红桃 2 梅花 3 方块（花色大小 黑>红>梅>方，数字越小越大）
+  const SUIT_SYM = ['♠', '♥', '♣', '♦'];
+  const SUIT_NAME = ['黑桃', '红桃', '梅花', '方块'];
+  const RANK_TXT = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+  const rankTxt = r => RANK_TXT[r] || String(r);
+  const suitPow = s => 3 - s; // 黑桃 3 … 方块 0
+
+  function cardTxt(c) {
+    if (c.joker) return c.joker === 'big' ? '大王' : '小王';
+    return SUIT_SYM[c.s] + rankTxt(c.r);
+  }
+
+  function normPokerText(str) {
+    return String(str || '')
+      .replace(/黑桃|黑/g, '♠').replace(/红桃|红心|紅桃|红|紅/g, '♥')
+      .replace(/梅花|草花|梅/g, '♣').replace(/方块|方片|方塊|方/g, '♦')
+      .replace(/♤/g, '♠').replace(/♡/g, '♥').replace(/♧/g, '♣').replace(/♢/g, '♦')
+      .toUpperCase();
+  }
+  const SUIT_OF = { '♠': 0, 'S': 0, '♥': 1, 'H': 1, '♣': 2, 'C': 2, '♦': 3, 'D': 3 };
+  function rankOf(t) {
+    if (t === 'A' || t === '1') return 1;
+    if (t === 'J') return 11; if (t === 'Q') return 12; if (t === 'K') return 13;
+    if (t === 'T') return 10;
+    return Number(t);
+  }
+
+  // 解析「8h Kc ♥K 红桃5 大王」之类文字
+  function parseCards(str, opt = {}) {
+    const s = normPokerText(str);
+    const re = /(大王|大鬼|小王|小鬼)|([♠♥♣♦SHCD])\s*(10|[2-9AJQKT1])|(10|[2-9AJQKT1])\s*([♠♥♣♦SHCD])/g;
+    const cards = [];
+    let m, rest = s;
+    while ((m = re.exec(s))) {
+      if (m[1]) {
+        if (!opt.jokers) return { cards, error: '这款游戏没有大小王' };
+        cards.push({ joker: /大/.test(m[1]) ? 'big' : 'small' });
+      } else {
+        const suitCh = m[2] || m[5];
+        const rk = m[3] || m[4];
+        cards.push({ r: rankOf(rk), s: SUIT_OF[suitCh] });
+      }
+      rest = rest.replace(m[0], ' ');
+    }
+    const left = rest.replace(/[\s,，、;；|/+]+/g, '');
+    if (left) return { cards, error: `看不懂「${left.slice(0, 8)}」，牌面请写成 ♥8、8h 或 红桃8` };
+    if (opt.n && cards.length && cards.length !== opt.n) return { cards, error: `应为 ${opt.n} 张，目前 ${cards.length} 张` };
+    return { cards, error: '' };
+  }
+
+  // 同一副牌内重复检查
+  function dupCheck(list) {
+    const seen = new Map(); const dups = [];
+    list.forEach(c => {
+      if (c.joker) { const k = c.joker; if (seen.has(k)) dups.push(cardTxt(c)); seen.set(k, 1); return; }
+      const k = c.s + '-' + c.r;
+      if (seen.has(k)) dups.push(cardTxt(c)); else seen.set(k, 1);
+    });
+    return dups;
+  }
+
+  function cmpKey(a, b) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const x = a[i] ?? -Infinity, y = b[i] ?? -Infinity;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+  // 最大单张（K 最大、A 最小，同点比花色）
+  function maxCardLowA(cards) {
+    return cards.filter(c => !c.joker).slice().sort((a, b) => (b.r - a.r) || (suitPow(b.s) - suitPow(a.s)))[0];
+  }
+  const CN = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+
+  /* ---------------- 牛牛（经典） ---------------- */
+  // lvl: 0 没牛, 1-9 牛几, 10 牛牛, 11 四花, 12 五花, 13 四炸, 14 五小牛
+  function niuClassic(cards) {
+    const v = c => Math.min(c.r, 10);
+    const total = cards.reduce((a, c) => a + v(c), 0);
+    const cnt = {}; cards.forEach(c => cnt[c.r] = (cnt[c.r] || 0) + 1);
+    const mx = maxCardLowA(cards);
+    const tie = [mx.r, suitPow(mx.s)];
+    const bombR = Object.keys(cnt).find(r => cnt[r] === 4);
+    let lvl, name, how = '';
+    if (cards.every(c => c.r < 5) && total <= 10) { lvl = 14; name = '五小牛'; how = `5 张都小于 5，合计 ${total} ≤ 10`; }
+    else if (bombR) { lvl = 13; name = '四炸'; how = `4 张 ${rankTxt(+bombR)}`; return { lvl, name, key: [lvl, +bombR], how }; }
+    else if (cards.every(c => c.r >= 11)) { lvl = 12; name = '五花牛'; how = '5 张都是 J/Q/K'; }
+    else if (cards.filter(c => c.r >= 11).length === 4 && cards.some(c => c.r === 10)) { lvl = 11; name = '四花牛'; how = '4 张 J/Q/K + 1 张 10'; }
+    else {
+      const t = findTriple(cards, v);
+      if (!t) { lvl = 0; name = '没牛'; how = '任意 3 张点数和都不是 10 的倍数'; }
+      else {
+        const n = total % 10;
+        lvl = n === 0 ? 10 : n; name = n === 0 ? '牛牛' : '牛' + CN[n];
+        const rest = cards.filter((c, i) => !t.includes(i));
+        how = `${t.map(i => cardTxt(cards[i])).join('+')}=${t.reduce((a, i) => a + v(cards[i]), 0)}，余 ${rest.map(cardTxt).join('+')}=${rest.reduce((a, c) => a + v(c), 0)} → ${name}`;
+      }
+    }
+    return { lvl, name, key: [lvl, ...tie], how };
+  }
+  function findTriple(cards, v) {
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++)
+      if ((v(cards[i]) + v(cards[j]) + v(cards[k])) % 10 === 0) return [i, j, k];
+    return null;
+  }
+  // 倍数方案
+  const NIU_MULT = {
+    classic: { label: '没牛~牛六 1 倍 / 牛七~牛九 2 倍 / 牛牛以上 3 倍', f: lvl => lvl >= 10 ? 3 : lvl >= 7 ? 2 : 1 },
+    linear: { label: '牛几就几倍（没牛 1 倍、牛牛 10 倍、特殊牌型 11 倍以上）', f: lvl => lvl === 0 ? 1 : lvl <= 10 ? lvl : 10 + (lvl - 10) },
+  };
+
+  /* ---------------- 癞子牛牛（大小王百搭） ---------------- */
+  const LZ = { // lvl → [名称, 倍数]
+    25: ['氢弹牛', 15], 24: ['同花顺', 15], 23: ['炸弹', 14], 22: ['五小牛', 13], 21: ['葫芦牛', 13],
+    20: ['五花牛', 12], 19: ['同花牛', 12], 18: ['四花牛', 11], 17: ['顺子牛', 11], 10: ['牛牛', 10],
+  };
+  function lzConcrete(cards) { // 5 张真牌（王已代入）
+    const v = c => Math.min(c.r, 10);
+    const total = cards.reduce((a, c) => a + v(c), 0);
+    const cnt = {}; cards.forEach(c => cnt[c.r] = (cnt[c.r] || 0) + 1);
+    const counts = Object.values(cnt).sort((a, b) => b - a);
+    const rs = cards.map(c => c.r).sort((a, b) => a - b);
+    const flush = cards.every(c => c.s === cards[0].s);
+    const straight = counts[0] === 1 && rs[4] - rs[0] === 4;
+    const rk = n => +Object.keys(cnt).find(r => cnt[r] === n);
+    if (counts[0] === 5) return { lvl: 25, sub: [rk(5)] };
+    if (flush && straight) return { lvl: 24, sub: rs.slice().reverse() };
+    if (counts[0] === 4) return { lvl: 23, sub: [rk(4)] };
+    if (cards.every(c => c.r < 5) && total <= 10) return { lvl: 22 };
+    if (counts[0] === 3 && counts[1] === 2) return { lvl: 21, sub: [rk(3)] };
+    if (cards.every(c => c.r >= 11)) return { lvl: 20 };
+    if (flush) return { lvl: 19, sub: rs.slice().reverse() };
+    if (cards.filter(c => c.r >= 11).length === 4 && cards.some(c => c.r === 10)) return { lvl: 18 };
+    if (straight) return { lvl: 17 };
+    const t = findTriple(cards, v);
+    if (!t) return { lvl: 0 };
+    const n = total % 10;
+    return { lvl: n === 0 ? 10 : n };
+  }
+  function niuLaizi(cards) {
+    const nat = cards.filter(c => !c.joker);
+    const jokers = cards.filter(c => c.joker);
+    let best = null, bestSub = null;
+    const all = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) all.push({ r, s });
+    const tryHand = (h, subs) => {
+      const e = lzConcrete(h);
+      const k = [e.lvl, ...(e.sub || [])];
+      if (!best || cmpKey(k, best.k) > 0) { best = { e, k }; bestSub = subs; }
+    };
+    if (!jokers.length) tryHand(nat, []);
+    else if (jokers.length === 1) all.forEach(a => tryHand([...nat, a], [a]));
+    else all.forEach(a => all.forEach(b => tryHand([...nat, a, b], [a, b])));
+    const lvl = best.e.lvl;
+    const name = LZ[lvl] ? LZ[lvl][0] : lvl === 0 ? '没牛' : '牛' + CN[lvl];
+    const mult = LZ[lvl] ? LZ[lvl][1] : lvl === 0 ? 1 : lvl;
+    // 比牌键：特殊牌型时王不参与比最大单张；普通牌型 大王>小王>K>…>A
+    let tie;
+    const mx = maxCardLowA(nat);
+    if ([25, 23, 21].includes(lvl)) tie = best.e.sub;
+    else if ([24, 19].includes(lvl)) tie = [...best.e.sub, mx ? suitPow(mx.s) : -1];
+    else if (lvl >= 17) tie = mx ? [mx.r, suitPow(mx.s)] : [0];
+    else {
+      const top = jokers.some(j => j.joker === 'big') ? 15 : jokers.length ? 14 : mx.r;
+      tie = [top, top > 13 ? 9 : suitPow(mx.s)];
+    }
+    const how = jokers.length ? `王牌代入 ${bestSub.map(cardTxt).join('、')}，组成最大牌型` : '';
+    return { lvl, name, mult, key: [lvl, ...tie], how };
+  }
+
+  /* ---------------- 三公 ---------------- */
+  function sangong(cards) {
+    const pt = c => c.r >= 10 ? 0 : c.r;
+    const gz = cards.filter(c => c.r >= 11).length;
+    const mx = maxCardLowA(cards);
+    if (cards.every(c => c.r === 3)) return { lvl: 13, name: '爆玖', mult: 5, key: [13], how: '三张 3' };
+    if (cards.every(c => c.r === cards[0].r)) return { lvl: 12, name: '炸弹', mult: 4, key: [12, cards[0].r], how: `三张 ${rankTxt(cards[0].r)}` };
+    if (gz === 3) return { lvl: 11, name: '三公', mult: 3, key: [11, mx.r, suitPow(mx.s)], how: '三张 J/Q/K（不全相同）' };
+    const p = cards.reduce((a, c) => a + pt(c), 0) % 10;
+    return {
+      lvl: p, name: p === 0 ? '零点' : CN[p] + '点', mult: p >= 7 ? 2 : 1,
+      key: [p, gz, mx.r, suitPow(mx.s)],
+      how: `${cards.map(c => pt(c)).join('+')} 取个位 = ${p}，公仔牌 ${gz} 张`,
+    };
+  }
+
+  /* ---------------- 三张牌（金花 / 红黑） ---------------- */
+  // 点数 A 最大：A=14
+  function zjh(cards, opt = {}) {
+    const hv = c => c.r === 1 ? 14 : c.r;
+    const vs = cards.map(hv).sort((a, b) => b - a);
+    const flush = cards.every(c => c.s === cards[0].s);
+    let straightTop = 0;
+    if (vs[0] - vs[1] === 1 && vs[1] - vs[2] === 1) straightTop = vs[0];
+    else if (vs[0] === 14 && vs[1] === 3 && vs[2] === 2) straightTop = 3; // 32A 最小
+    const mx = cards.slice().sort((a, b) => (hv(b) - hv(a)) || (suitPow(b.s) - suitPow(a.s)))[0];
+    const ms = suitPow(mx.s);
+    const is235 = !flush && vs.join() === '5,3,2';
+    let r;
+    if (vs[0] === vs[2]) r = { lvl: 5, name: '豹子', key: [5, vs[0]] };
+    else if (flush && straightTop) r = { lvl: 4, name: opt.sj ? '顺金' : '同花顺', key: [4, straightTop, ms] };
+    else if (flush) r = { lvl: 3, name: '金花', key: [3, ...vs, ms] };
+    else if (straightTop) r = { lvl: 2, name: '顺子', key: [2, straightTop, ms] };
+    else if (vs[0] === vs[1] || vs[1] === vs[2]) {
+      const p = vs[1]; const k = vs[0] === vs[1] ? vs[2] : vs[0];
+      const pairMax = Math.max(...cards.filter(c => hv(c) === p).map(c => suitPow(c.s)));
+      r = { lvl: 1, name: '对子', key: [1, p, k, pairMax], pair: p };
+    } else r = { lvl: 0, name: opt.dan ? '单张' : '高牌', key: [0, ...vs, ms] };
+    r.is235 = is235; r.isAAA = r.lvl === 5 && vs[0] === 14;
+    if (is235 && opt.dl) r.name = '地龙(235)';
+    return r;
+  }
+  // a>b 回 1；special235=true 时 235 只赢 AAA
+  function zjhCmp(a, b, special235) {
+    if (special235) {
+      if (a.is235 && b.isAAA) return 1;
+      if (b.is235 && a.isAAA) return -1;
+    }
+    return cmpKey(a.key, b.key);
+  }
+
+  /* ---------------- 二八杠（筒子 + 白板） ---------------- */
+  function parseTiles(str, n = 2) {
+    const s = String(str || '').replace(/白板|白皮/g, '白').replace(/[筒饼餅\s,，、]/g, '').toUpperCase();
+    const tiles = [];
+    for (const ch of s) {
+      if (/[1-9]/.test(ch)) tiles.push(+ch);
+      else if (ch === '白' || ch === 'B' || ch === '0') tiles.push(0.5);
+      else if ('一二三四五六七八九'.includes(ch)) tiles.push('一二三四五六七八九'.indexOf(ch) + 1);
+      else return { tiles, error: `看不懂「${ch}」，请输入 1~9 或「白」` };
+    }
+    if (tiles.length && tiles.length !== n) return { tiles, error: `应为 ${n} 张，目前 ${tiles.length} 张` };
+    return { tiles, error: '' };
+  }
+  const tileTxt = t => t === 0.5 ? '白' : CN[t] + '筒';
+  function erba(tiles) {
+    const [a, b] = tiles.slice().sort((x, y) => y - x);
+    if (a === 0.5 && b === 0.5) return { name: '天王', key: [4], how: '两张白板' };
+    if (a === b) return { name: CN[a] + '宝', key: [3, a], how: '对子' };
+    if (a === 8 && b === 2) return { name: '二八杠', key: [2], how: '二筒 + 八筒' };
+    let p, name;
+    if (b === 0.5) { p = a + 0.5; name = CN[a] + '点半'; }
+    else { p = (a + b) % 10; name = p === 0 ? '鳖十' : CN[p] + '点'; }
+    return { name, key: [1, p, a], how: b === 0.5 ? `${a} + 白(半点) = ${p}` : `${a}+${b}=${a + b}，取个位 ${p}` };
+  }
+
+  /* ---------------- 二十一点 ---------------- */
+  function bjValue(cards) {
+    let s = 0, ace = false;
+    cards.forEach(c => { s += Math.min(c.r, 10); if (c.r === 1) ace = true; });
+    const soft = ace && s + 10 <= 21;
+    return { v: soft ? s + 10 : s, soft };
+  }
+
+  global.BC = {
+    tr2, fmt, fx, num, cmpKey, CN,
+    SUIT_SYM, SUIT_NAME, rankTxt, suitPow, cardTxt, parseCards, dupCheck,
+    niuClassic, NIU_MULT, niuLaizi, sangong, zjh, zjhCmp, parseTiles, tileTxt, erba, bjValue,
+  };
+})(window);
