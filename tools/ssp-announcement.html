@@ -68,7 +68,6 @@
                             <input type="checkbox" id="cat8" class="cat-checkbox" value="刮刮卡"><label for="cat8" class="cat-label">刮刮卡</label>
                             <input type="checkbox" id="cat9" class="cat-checkbox" value="特色游戏"><label for="cat9" class="cat-label">特色游戏</label>
                             <input type="checkbox" id="cat10" class="cat-checkbox" value="SSP棋牌(所有棋牌不分類)"><label for="cat10" class="cat-label">SSP棋牌</label>
-                            <input type="checkbox" id="cat11" class="cat-checkbox" value="SSP電子"><label for="cat11" class="cat-label">SSP電子</label>
                             <input type="checkbox" id="cat12" class="cat-checkbox" value="SSP捕魚"><label for="cat12" class="cat-label">SSP捕魚</label>
                             <input type="checkbox" id="cat13" class="cat-checkbox" value="SSP平台"><label for="cat13" class="cat-label">SSP平台(全平台)</label>
                         </div>
@@ -212,7 +211,6 @@
             "刮刮卡": "五福临门、好运十倍、快乐8、点石成金（刮刮卡类型）、点球大战、十倍幸运、大七、绿翡翠9、中国红、宝石之王",
             "特色游戏": "修仙渡劫、一飞冲天、宝石与地雷、星之塔、倍数挑战",
             "SSP棋牌(所有棋牌不分類)": "SSP棋牌",
-            "SSP電子": "SSP電子",
             "SSP捕魚": "SSP捕魚",
             "SSP平台": "SSP平台"
         };
@@ -241,7 +239,7 @@
                 el('newGameSection').classList.add('hidden');
                 el('maintSection').classList.remove('hidden');
                 if (!el('noticeType').value.includes('维护')) {
-                    el('noticeType').value = '例行维护通知';
+                    el('noticeType').value = el('startImmediate').checked ? '临时维护通知' : '例行维护通知';
                 }
             }
             generate();
@@ -304,7 +302,10 @@ ${catLine}图标：如附件
                 const games = el('gameList').value;
                 const formattedGames = games.split(/[，、, \n\t]+/).filter(s => s).map(s => `【${s}】`).join('');
 
-                outputText = `尊敬的客户您好，兹通知您 【${platform}】 【单一游戏】${noticeType}
+                // 勾选【SSP平台(全平台)】时，标题不加【单一游戏】
+                const isFullPlatform = el('cat13').checked;
+                const scopeTag = isFullPlatform ? '' : '【单一游戏】';
+                outputText = `尊敬的客户您好，兹通知您 【${platform}】 ${scopeTag}${noticeType}
 维护平台： 【${platform}】
 维护游戏： ${formattedGames || '【待定】'}
 开始时间：${startText || '即刻'}
@@ -350,7 +351,12 @@ ${catLine}图标：如附件
             });
         });
 
-        function setStartNow() { el('startImmediate').checked = true; el('startTimePicker').disabled = true; generate(); }
+        // 开始时间为「即刻」时，维护公告自动改为【临时维护通知】；取消即刻则改回【例行维护通知】
+        function syncNoticeTypeWithStart() {
+            if (currentMode !== 'maint') return;
+            el('noticeType').value = el('startImmediate').checked ? '临时维护通知' : '例行维护通知';
+        }
+        function setStartNow() { el('startImmediate').checked = true; el('startTimePicker').disabled = true; syncNoticeTypeWithStart(); generate(); }
         function setEndPending() { el('endPending').checked = true; el('endTimePicker').disabled = true; generate(); }
 
         ['platform', 'noticeType', 'dsgGameName', 'gameCn', 'gameEn', 'gameId', 'gameCategoryText', 'gameList', 'startTimePicker', 'endTimePicker'].forEach(id => {
@@ -367,7 +373,7 @@ ${catLine}图标：如附件
             }
         });
 
-        el('startImmediate').addEventListener('change', e => { el('startTimePicker').disabled = e.target.checked; generate(); });
+        el('startImmediate').addEventListener('change', e => { el('startTimePicker').disabled = e.target.checked; syncNoticeTypeWithStart(); generate(); });
         el('endPending').addEventListener('change', e => { el('endTimePicker').disabled = e.target.checked; generate(); });
 
         function copyText() {
