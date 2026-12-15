@@ -124,7 +124,7 @@
 
     <div class="toolbar">
       <div class="search">
-        <input id="q" type="search" placeholder="搜索游戏名称 / 英文名 / Game ID / Game Code" autocomplete="off" spellcheck="false">
+        <input id="q" type="search" placeholder="中英可混搜，模糊匹配 · 例：点石 Duo Fu Duo Cai / 点金, midas" autocomplete="off" spellcheck="false">
         <span class="kbd">/</span>
       </div>
       <label class="chk"><input type="checkbox" id="onlyMissing"> 只看资料待补</label>
@@ -184,24 +184,100 @@
     function esc(s) {
       return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
-    function hi(text) {
-      const t = esc(text);
-      if (!state.q) return t;
-      const q = esc(state.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return t.replace(new RegExp(q, 'gi'), m => `<mark>${m}</mark>`);
+    // ---------- 搜索：中英混合、多关键字、模糊匹配 ----------
+    // 繁体 → 简体（常见字），让「點」「点」都能搜到
+    const T2S = Object.fromEntries([...'點鼠錢魚財機臨門綠國紅雞級祕龍鳳寶貓馬發會樂鬥轉運萬貴愛車號電遊戲勝贏雙對開頭無風雲熱喜歡長傳說戰島東歲錦員資鯉獅聖誕連線農場華麗夢靈極獸飛禽驚劫滾鑽黃滿當鐵狀強禮堂陽陰經典紀麼爾裡淚讓貝導復興灣'].map((c, i) =>
+      [c, '点鼠钱鱼财机临门绿国红鸡级秘龙凤宝猫马发会乐斗转运万贵爱车号电游戏胜赢双对开头无风云热喜欢长传说战岛东岁锦员资鲤狮圣诞连线农场华丽梦灵极兽飞禽惊劫滚钻黄满当铁状强礼堂阳阴经典纪么尔里泪让贝导复兴湾'[i]]));
+    const CJK = '\u3400-\u9fff\uf900-\ufaff';
+    const isWordChar = ch => /[0-9a-z]/.test(ch) || new RegExp(`[${CJK}]`).test(ch);
+
+    // 把字串转成「可比对字元」：小写、繁转简、去掉空白与符号，并记住每个字元在原字串的位置
+    function normChars(str) {
+      const out = [];
+      [...String(str)].forEach((ch, i) => {
+        const c = T2S[ch] || ch.toLowerCase();
+        if (isWordChar(c)) out.push({ c, i });
+      });
+      return out;
     }
-    function cell(v, cls) {
+
+    // 拆关键字：逗号、顿号等分隔；中文与英文之间自动拆开；中文之间的空格也当分隔
+    function terms(q) {
+      return q
+        .replace(new RegExp(`([${CJK}])\\s*(?=[A-Za-z])`, 'g'), '$1\u0000')
+        .replace(new RegExp(`([A-Za-z])\\s*(?=[${CJK}])`, 'g'), '$1\u0000')
+        .replace(new RegExp(`([${CJK}0-9])\\s+(?=[${CJK}])`, 'g'), '$1\u0000')
+        .split(/[\u0000,，、;；|\/\n]+/)
+        .map(t => normChars(t).map(x => x.c).join(''))
+        .filter(Boolean);
+    }
+
+    // 单一关键字比对单一字段：先找连续相符，再找「依序出现」（例如「点金」→ 点石成金）
+    // 回传命中的原始字元位置；没命中回传 null
+    function matchTerm(field, term) {
+      const f = normChars(field);
+      if (!f.length) return null;
+      const joined = f.map(x => x.c).join('');
+      const at = joined.indexOf(term);
+      if (at >= 0) return f.slice(at, at + term.length).map(x => x.i);
+
+      const hasCjk = new RegExp(`[${CJK}]`).test(term);
+      const hasLetter = /[a-z]/.test(term);
+      if (!(hasCjk && term.length >= 2) && !(hasLetter && term.length >= 3)) return null;
+
+      const hit = [];
+      let k = 0;
+      for (let j = 0; j < f.length && k < term.length; j++) {
+        if (f[j].c === term[k]) { hit.push(j); k++; }
+      }
+      if (k < term.length) return null;
+      // 英文的跳跃不能太散，避免短字乱配
+      if (!hasCjk && hit[hit.length - 1] - hit[0] + 1 > term.length * 2) return null;
+      return hit.map(j => f[j].i);
+    }
+
+    // 一款游戏：任一关键字命中任一字段即算符合；同时收集要标亮的位置
+    function matchGame(g, ts) {
+      const marks = {};
+      let any = false;
+      for (const key of ['name', 'en', 'id', 'code']) {
+        for (const t of ts) {
+          const idx = matchTerm(g[key], t);
+          if (idx) { any = true; (marks[key] = marks[key] || new Set()); idx.forEach(i => marks[key].add(i)); }
+        }
+      }
+      return any ? marks : null;
+    }
+
+    function hi(text, set) {
+      const chars = [...String(text)];
+      if (!set || !set.size) return esc(text);
+      // 连续命中之间只隔空格/符号时一起标亮，例如「Duo Fu」整段
+      const sorted = [...set].sort((x, y) => x - y);
+      for (let k = 1; k < sorted.length; k++) {
+        const gap = chars.slice(sorted[k - 1] + 1, sorted[k]);
+        if (gap.length && gap.length <= 2 && gap.every(ch => !isWordChar(T2S[ch] || ch.toLowerCase()))) {
+          for (let j = sorted[k - 1] + 1; j < sorted[k]; j++) set.add(j);
+        }
+      }
+      return chars.map((ch, i) => set.has(i) ? `<mark>${esc(ch)}</mark>` : esc(ch)).join('').replace(/<\/mark><mark>/g, '');
+    }
+    function cell(v, cls, set) {
       if (!v) return `<td class="${cls || ''}"><span class="na">—</span></td>`;
-      return `<td class="${cls || ''}"><span class="copy" data-copy="${esc(v)}">${hi(v)}</span></td>`;
+      return `<td class="${cls || ''}"><span class="copy" data-copy="${esc(v)}">${hi(v, set)}</span></td>`;
     }
 
     function renderRows() {
-      const q = state.q.toLowerCase();
-      const list = ALL.filter(g =>
-        (state.cat === 'all' || g.cat === state.cat) &&
-        (!state.onlyMissing || isMissing(g)) &&
-        (!q || [g.name, g.en, g.id, g.code].some(v => String(v).toLowerCase().includes(q)))
-      );
+      const ts = terms(state.q);
+      const marks = new Map();
+      const list = ALL.filter(g => {
+        if (state.cat !== 'all' && g.cat !== state.cat) return false;
+        if (state.onlyMissing && !isMissing(g)) return false;
+        if (!ts.length) return true;
+        const m = matchGame(g, ts);
+        if (m) marks.set(g, m);
+        return !!m;
+      });
 
       el('count').innerHTML = `显示 <b>${list.length}</b> / ${ALL.length}`;
 
@@ -221,10 +297,10 @@
         html += `<tr>
           <td class="idx">${String(i).padStart(2, '0')}</td>
           <td><span class="tag">${esc(g.cat)}</span></td>
-          <td class="name"><span class="copy" data-copy="${esc(g.name)}">${hi(g.name)}</span>${isMissing(g) ? '<span class="flag">待补</span>' : ''}</td>
-          ${cell(g.en, 'en')}
-          ${cell(g.id, 'mono')}
-          ${cell(g.code, 'mono')}
+          <td class="name"><span class="copy" data-copy="${esc(g.name)}">${hi(g.name, (marks.get(g) || {}).name)}</span>${isMissing(g) ? '<span class="flag">待补</span>' : ''}</td>
+          ${cell(g.en, 'en', (marks.get(g) || {}).en)}
+          ${cell(g.id, 'mono', (marks.get(g) || {}).id)}
+          ${cell(g.code, 'mono', (marks.get(g) || {}).code)}
           <td class="sub hide-sm">${g.lang ? esc(g.lang) : '<span class="na">—</span>'}</td>
           <td class="sub mono hide-sm">${g.cur ? esc(g.cur) : '<span class="na">—</span>'}</td>
         </tr>`;
