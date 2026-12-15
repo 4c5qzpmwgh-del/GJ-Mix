@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>GJ 密码库</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23E4570F'/%3E%3Crect x='9' y='14' width='14' height='11' fill='%23111111'/%3E%3Cpath d='M12 14v-3a4 4 0 0 1 8 0v3' fill='none' stroke='%23111111' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="vault.css">
+</head>
+<body>
+
+  <!-- ==================== 登录 ==================== -->
+  <section id="loginView" class="login" hidden>
+    <form id="loginForm" class="login-card" autocomplete="on">
+      <div class="login-head">
+        <span class="mark">GJ</span>
+        <div>
+          <div class="login-title">GJ 密码库</div>
+          <div class="t-eyebrow">Credential Vault</div>
+        </div>
+      </div>
+      <label class="field">
+        <span class="t-eyebrow">账号</span>
+        <input name="username" id="loginUser" autocomplete="username" required autofocus>
+      </label>
+      <label class="field">
+        <span class="t-eyebrow">密码</span>
+        <input name="password" id="loginPass" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="form-error" id="loginError" hidden></div>
+      <button class="btn btn-primary btn-block" type="submit" id="loginBtn">登录</button>
+      <p class="login-foot">仅限内部人员使用。连续输错 5 次会锁定 15 分钟。</p>
+    </form>
+  </section>
+
+  <!-- ==================== 主画面 ==================== -->
+  <section id="appView" class="app" hidden>
+    <header class="bar">
+      <div class="brand">
+        <span class="mark">GJ</span>
+        <span class="brand-text">
+          <span class="brand-name">GJ 密码库</span>
+          <span class="brand-sub">Credential Vault</span>
+        </span>
+      </div>
+      <nav class="nav" id="tabs">
+        <a href="#vault" data-tab="vault"><span class="no">01</span>密码库</a>
+        <a href="#changes" data-tab="changes"><span class="no">02</span>修改记录</a>
+        <a href="#users" data-tab="users" data-owner><span class="no">03</span>成员管理</a>
+      </nav>
+      <div class="me">
+        <span class="me-name" id="meName"></span>
+        <span class="me-role" id="meRole"></span>
+        <button class="bar-btn" id="pwBtn" type="button">修改密码</button>
+        <button class="bar-btn" id="logoutBtn" type="button">登出</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <!-- ---------- 01 密码库 ---------- -->
+      <section id="tab-vault" class="tab">
+        <div class="tool-head">
+          <div>
+            <div class="tool-code">01 · Vault</div>
+            <h1>密码库</h1>
+            <p>点击「编辑」修改，确认后才会生效。鼠标移到密码上可看到上次修改密码的人。</p>
+          </div>
+          <button class="btn btn-primary" id="addBtn" type="button">＋ 新增记录</button>
+        </div>
+
+        <div class="toolbar">
+          <div class="search">
+            <input id="q" type="search" placeholder="搜索站点 / 平台 / 账号 / 网址 / 备注" autocomplete="off" spellcheck="false">
+            <span class="kbd">/</span>
+          </div>
+          <select id="platformFilter" class="select"></select>
+          <div class="seg" id="groupSeg">
+            <button type="button" data-group="platform" class="on">按平台</button>
+            <button type="button" data-group="site">按站点</button>
+          </div>
+          <span class="meta" id="vaultCount"></span>
+        </div>
+
+        <div class="table-box">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th>平台</th><th>站点</th><th>账号</th><th>密码</th><th>后台网址</th><th>备注</th><th>最后修改</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="vaultRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------- 02 修改记录 ---------- -->
+      <section id="tab-changes" class="tab" hidden>
+        <div class="tool-head">
+          <div>
+            <div class="tool-code">02 · History</div>
+            <h1>修改记录</h1>
+            <p id="changesHint">所有新增、修改、删除、还原都会记录在这里。</p>
+          </div>
+          <button class="btn btn-ghost" id="clearEntryFilter" type="button" hidden>显示全部记录</button>
+        </div>
+        <div class="table-box">
+          <table class="grid">
+            <thead>
+              <tr><th>#</th><th>时间</th><th>操作人</th><th>动作</th><th>记录</th><th>变动字段</th><th></th></tr>
+            </thead>
+            <tbody id="changeRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ---------- 03 成员管理 ---------- -->
+      <section id="tab-users" class="tab" hidden>
+        <div class="tool-head">
+          <div>
+            <div class="tool-code">03 · Members</div>
+            <h1>成员管理</h1>
+            <p>新成员第一次登录时必须自己修改密码。停用账号会立即登出对方。</p>
+          </div>
+        </div>
+        <form class="add-user" id="addUserForm" autocomplete="off">
+          <label class="field"><span class="t-eyebrow">账号</span><input name="username" placeholder="英文 / 数字" required></label>
+          <label class="field"><span class="t-eyebrow">初始密码</span><input name="password" type="text" placeholder="至少 8 个字符" required></label>
+          <label class="field"><span class="t-eyebrow">权限</span>
+            <select name="role" class="select"><option value="member">成员</option><option value="owner">Owner</option></select>
+          </label>
+          <button class="btn btn-primary" type="submit">新增成员</button>
+        </form>
+        <div class="table-box">
+          <table class="grid">
+            <thead><tr><th>账号</th><th>权限</th><th>状态</th><th>建立</th><th>最后登录</th><th></th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- 弹窗 -->
+  <div class="modal-back" id="modalBack" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-x" id="modalX" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

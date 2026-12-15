@@ -1,0 +1,20 @@
+name = "gj-vault"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+# 前端页面（public/ 里的静态文件）
+[assets]
+directory = "./public"
+
+# D1 数据库：部署时执行 `npx wrangler d1 create gj-vault`，把输出的 database_id 填到下面
+[[d1_databases]]
+binding = "DB"
+database_name = "gj-vault"
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+
+[vars]
+OWNER_USERNAME = "DSGadmin"
+
+# 机密设定（不要写在这个文件里，用命令设定）：
+#   npx wrangler secret put VAULT_KEY            加密金钥（32 字节 base64）
+#   npx wrangler secret put OWNER_INIT_PASSWORD  DSGadmin 的初始密码
