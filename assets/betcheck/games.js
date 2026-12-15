@@ -54,13 +54,14 @@
       if (i === bi) return;
       const c = cfg.compare(r._e, bk._e);
       const Y = num(r.bet) || 0;
-      let t = c > 0 ? cfg.win(unit, r._e, bk._e, Y, X) : -cfg.lose(unit, r._e, bk._e, Y, X);
+      const tie = c === 0 && cfg.tie;
+      let t = tie ? 0 : c > 0 ? cfg.win(unit, r._e, bk._e, Y, X) : -cfg.lose(unit, r._e, bk._e, Y, X);
       const bal = num(r.bal);
       let capTxt = '';
       if (!isNaN(bal) && bal > 0 && Math.abs(t) > bal && !unknownA) { capTxt = `，超过带入 ${bal} → 以小博大封顶`; t = Math.sign(t) * bal; r._capped = true; }
       r._theo = t;
       if (t > 0) W += t; else L += -t;
-      out.steps.push(`闲 ${esc(r.id || '')}：${c > 0 ? '赢' : c < 0 ? '输' : '平（算庄赢）'} → ${c > 0 ? cfg.winTxt(r._e, bk._e, Y, X, unit) : cfg.loseTxt(r._e, bk._e, Y, X, unit)} = ${t > 0 ? '+' : ''}${fx(t)}${capTxt}`);
+      out.steps.push(`闲 ${esc(r.id || '')}：${tie ? '和局' : c > 0 ? '赢' : c < 0 ? '输' : '平（算庄赢）'} → ${tie ? '不输不赢，0' : c > 0 ? cfg.winTxt(r._e, bk._e, Y, X, unit) : cfg.loseTxt(r._e, bk._e, Y, X, unit)} = ${t > 0 ? '+' : ''}${fx(t)}${capTxt}`);
     });
 
     // 庄家上限
@@ -95,6 +96,7 @@
       const rk = amt > 0 ? amt * rate : 0;
       r._res = { stake: Math.abs(amt), payout: amt > 0 ? amt * 2 - rk : 0, rake: rk, pnl: amt > 0 ? amt - rk : amt };
       if (amt > 0) out.steps.push(`${i === bi ? '庄' : '闲'} ${esc(r.id || '')}：赢额 ${fx(amt)} → 抽水 ${fx(rk)} → 盈亏 ${fmt(amt - rk)}，派彩 ${fmt(amt * 2 - rk)}`);
+      else if (amt === 0) out.steps.push(`${i === bi ? '庄' : '闲'} ${esc(r.id || '')}：和局 → 输赢 0`);
       else out.steps.push(`${i === bi ? '庄' : '闲'} ${esc(r.id || '')}：输 ${fmt(-amt)} → 盈亏 ${fmt(amt)}，派彩 0`);
     });
 
@@ -109,7 +111,7 @@
       cells: {
         who: `${i === bi ? '庄' : '闲'} ${esc(r.id || '')}`,
         type: r._e.name + (cfg.showMult ? `·${r._e.mult}倍` : ''), typeName: r._e.name,
-        res: i === bi ? (r._amt > 0 ? '赢' : r._amt < 0 ? '输' : '和') : (r._amt > 0 ? '赢' : '输'),
+        res: r._amt > 0 ? '赢' : r._amt < 0 ? '输' : '和',
         stake: r._res.stake, payout: r._res.payout, rake: r._res.rake, pnl: r._res.pnl,
         cap: (i === bi && capped) || r._capped ? '√' : '--',
       },
@@ -176,17 +178,17 @@
       { t: '玩法', p: ['一副牌去掉大小王共 52 张，每人 5 张。玩家抢庄，抢庄倍数最高者坐庄；闲家选择下注倍数。', '闲家只与庄家比牌，闲家之间不比。'] },
       { t: '牌型', p: ['牌面：10、J、Q、K 算 10 点，其余按牌面。', '没牛：任意 3 张和都不是 10 的倍数。', '牛几：有 3 张和为 10 的倍数，另 2 张和的个位即牛几；个位为 0 为牛牛。', '四花牛：4 张 J/Q/K + 1 张 10；五花牛：5 张 J/Q/K；四炸：4 张同点；五小牛：5 张都小于 5 且合计 ≤ 10。'] },
       { t: '牌型大小', p: ['五小牛 > 四炸 > 五花牛 > 四花牛 > 牛牛 > 牛九 > … > 牛一 > 没牛。', '同牌型比最大单张：K > Q > J > 10 > … > A；最大单张点数相同比花色：黑桃 > 红桃 > 梅花 > 方块。四炸比炸弹点数。'] },
-      { t: '牌型倍数', table: tbl(['牌型', '倍数'], [['没牛 ~ 牛六', '1'], ['牛七 ~ 牛九', '2'], ['牛牛及以上', '3']]), note: '依注单样本 kcqiangzhuangniuniu4 反推验证；若其他房间倍数不同，可在核算页切换倍数方案。' },
-      { t: '结算公式', p: ['A 底注、M 庄家牌型倍数、N 闲家牌型倍数、X 庄家抢庄倍数、Y 闲家下注倍数。', '闲赢：A × N × Y × X − 抽水；闲输：A × M × Y × X。', '抽水：赢家所赢金额 5%。', '防以小博大：本局带入多少，最多输赢多少。庄家不够赔时，按各闲家理论盈利比例分配。'] },
+      { t: '牌型倍数', table: tbl(['牌型', '倍数'], [['没牛 ~ 牛六', '1'], ['牛七 ~ 牛九', '2'], ['牛牛', '3'], ['四花牛 / 五花牛 / 四炸 / 五小牛', '4']]), note: '官方帮助：特殊牌型 4 倍。注单样本 kcqiangzhuangniuniu4 已验证 1~3 倍部分。' },
+      { t: '结算公式', p: ['A 底注、M 庄家牌型倍数、N 闲家牌型倍数、X 庄家抢庄倍数、Y 闲家下注倍数。', '庄胜所赢 = A × M × X × Y − 抽水；庄败所输 = A × N × X × Y。', '闲赢：A × N × Y × X − 抽水；闲输：A × M × Y × X。', '抽水：赢家所赢金额 5%。', '防以小博大：本局带入多少，最多输赢多少。庄家不够赔时，按各闲家理论盈利比例分配。'] },
       { t: '注单栏位', p: ['投注 = 实际输赢额（未扣抽水）；有效下注 = 投注。', '赢家：抽水 = 投注 × 5%，盈亏 = 投注 − 抽水，派彩 = 投注 × 2 − 抽水。', '输家：派彩 0，盈亏 = −投注。', '所有金额按精确值计算后「截断」到两位小数（不四舍五入）。'] },
     ],
     inputs: [
       { type: 'num', key: 'base', label: '房间底注', hint: '庄家输光（以小博大√）时可不填' },
-      { type: 'select', key: 'mult', label: '倍数方案', options: [['classic', B.NIU_MULT.classic.label], ['linear', B.NIU_MULT.linear.label]] },
+      { type: 'select', key: 'mult', label: '倍数方案', options: [['qz', B.NIU_MULT.qz.label], ['classic', B.NIU_MULT.classic.label], ['linear', B.NIU_MULT.linear.label]] },
       { type: 'seats', key: 'seats', rows: 5, cols: seatsCols([{ key: 'grab', label: '抢庄倍数', type: 'num', w: 60 }, { key: 'bet', label: '下注倍数', type: 'num', w: 60 }]), cardN: 5 },
     ],
     sample: {
-      base: '', mult: 'classic',
+      base: '', mult: 'qz',
       seats: [
         { id: '5581952', hand: '♥8 ♣K ♥K ♣5 ♥J', role: '闲', grab: 2, bet: 15, s_type: '牛三', s_stake: 87.42, s_payout: 170.48, s_rake: 4.37, s_pnl: 83.05 },
         { id: '9393953', hand: '♦10 ♠A ♦Q ♣7 ♥10', role: '闲', grab: 2, bet: 15, s_type: '牛八', s_stake: 174.85, s_payout: 340.97, s_rake: 8.74, s_pnl: 166.11 },
@@ -196,7 +198,7 @@
       ],
     },
     compute(v) {
-      const mf = (B.NIU_MULT[v.mult] || B.NIU_MULT.classic).f;
+      const mf = (B.NIU_MULT[v.mult] || B.NIU_MULT.qz).f;
       return duel(v, {
         oneDeck: true, useGrab: true, showMult: true,
         evaluate: s => { const e = niuEval(s); if (!e.error) e.mult = mf(e.lvl); return e; },
@@ -207,6 +209,21 @@
         formulaTxt: X => `闲赢 = 底注 × 闲牌型倍数 × 下注倍数 × 庄抢庄倍数(${X})；闲输 = 底注 × 庄牌型倍数 × 下注倍数 × ${X}`,
       });
     },
+  });
+
+  const qz = G[G.length - 1];
+  [['kszqznn', '看三张抢庄牛牛', '开牌后先发 3 张，玩家抢庄、下注完成后再发剩余 2 张'], ['ksizqznn', '看四张抢庄牛牛', '开牌后先发 4 张，玩家抢庄、下注完成后再发剩余 1 张']].forEach(([id, name, deal]) => {
+    G.push({
+      id, name, group: '对战',
+      rules: [
+        { t: '玩法', p: [deal + '。', '抢庄倍数最高者坐庄（同倍数时携带游戏币越多机率越大）；定庄后闲家选择下注倍数；摊牌后系统自动拼牌。', '闲家只与庄家比牌，闲家之间不比。'] },
+        ...qz.rules.slice(1, 4),
+        { t: '结算公式', p: ['A 房间底注、M 庄家牌型倍数、N 闲家牌型倍数、X 庄家抢庄倍数、Y 闲家下注倍数。', '庄胜所赢 = A × M × X × Y − 抽水；庄败所输 = A × N × X × Y。', '闲胜所赢 = A × N × X × Y − 抽水；闲败所输 = A × M × X × Y。', '防以小博大：本局带入多少，最多输赢多少（带入 80、理论应得 200，最多也只赢 80）。', '抽水：赢家所赢金额 5%。', '庄家不够输：按各闲家理论盈利比例分配。例：庄有 100，A、B、C 理论应赢 200 / 200 / 400 → 实得 25 / 25 / 50。'] },
+        qz.rules[5],
+      ],
+      inputs: qz.inputs,
+      compute: qz.compute,
+    });
   });
 
   /* ---------- 癞子牛牛 ---------- */
@@ -842,6 +859,388 @@
       });
       out.totals = { stake: Y, payout: AX, rake: 0, pnl: AX - Y };
       out.steps.push(`所赢 = Σ(A × X) − Y = ${fx(AX)} − ${fx(Y)} = ${fmt(AX - Y)}`);
+      return out;
+    },
+  });
+
+  /* =========================================================
+     通用：赢家通吃结算（通比牛牛 / 单挑牛牛）
+     ========================================================= */
+  function winnerTakes(v, cfg) {
+    const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+    const A = num(v.base);
+    const rows = (v.seats || []).filter(r => r.hand && String(r.hand).trim());
+    if (rows.length < 2) { out.warns.push('至少输入两位玩家的牌'); return out; }
+    if (isNaN(A)) { out.warns.push('请填写房间底注'); return out; }
+    const all = [];
+    for (const r of rows) {
+      const e = niuEval(r.hand);
+      if (e.error) { out.warns.push(`${r.id || '玩家'}：${e.error}`); return out; }
+      e.mult = cfg.mf(e.lvl); r._e = e; all.push(...e.cards);
+    }
+    const d = B.dupCheck(all); if (d.length) out.warns.push(`出现重复的牌：${d.join('、')}（单副牌不应重复，请检查输入）`);
+    out.steps.push('<b>① 牌型判定</b>');
+    rows.forEach(r => out.steps.push(`${esc(r.id || '')}：${r._e.disp} → <b>${r._e.name}</b>（${r._e.mult} 倍）<span class="dim">　${r._e.how || ''}</span>`));
+    let wi = 0; rows.forEach((r, i) => { if (cmpKey(r._e.key, rows[wi]._e.key) > 0) wi = i; });
+    const w = rows[wi]; const M = w._e.mult; const X = cfg.useBet ? (num(w.bet) || 1) : 1;
+    const wBal = num(w.bal);
+    out.steps.push(`<b>② 赢家</b>：${esc(w.id || '')}（${w._e.name}，牌型最大）。${cfg.formula}`);
+    let sum = 0;
+    rows.forEach((r, i) => {
+      if (i === wi) return;
+      const Y = cfg.useBet ? (num(r.bet) || 1) : 1;
+      const theo = A * M * X * Y;
+      const lb = num(r.bal);
+      const cands = [theo]; const notes = [];
+      if (!isNaN(lb) && lb > 0) { cands.push(lb); notes.push(`输家带入 ${fx(lb)}`); }
+      if (!isNaN(wBal) && wBal > 0) { cands.push(wBal); notes.push(`赢家带入 ${fx(wBal)}`); }
+      const amt = Math.min(...cands);
+      r._amt = -amt; r._capped = amt < theo; sum += amt;
+      out.steps.push(`${esc(r.id || '')} 输：${cfg.useBet ? `${A} × ${M} × ${X} × ${Y}` : `${A} × ${M}`} = ${fx(theo)}${notes.length ? `；与 ${notes.join('、')} 取最小 → <b>${fx(amt)}</b>${r._capped ? '（以小博大）' : ''}` : ''}`);
+    });
+    w._amt = sum;
+    const rk = sum * 0.05;
+    out.steps.push(`<b>③ 赢家所赢</b> = 所有输家所输相加 ${fx(sum)} − 抽水 5% ${fx(rk)} = ${fmt(sum - rk)}；派彩 = ${fx(sum)} × 2 − 抽水 = ${fmt(sum * 2 - rk)}`);
+    out.cols = [
+      { key: 'who', label: '玩家' }, { key: 'type', label: '牌型', cmp: 's_type' }, { key: 'res', label: '胜负' },
+      { key: 'stake', label: '投注', cmp: 's_stake', money: 1 }, { key: 'payout', label: '派彩', cmp: 's_payout', money: 1 },
+      { key: 'rake', label: '抽水', cmp: 's_rake', money: 1 }, { key: 'pnl', label: '盈亏', cmp: 's_pnl', money: 1 }, { key: 'cap', label: '以小博大' },
+    ];
+    out.rows = rows.map((r, i) => {
+      const a = r._amt; const k = a > 0 ? a * 0.05 : 0;
+      return { src: r, cells: {
+        who: esc(r.id || '玩家' + (i + 1)), type: `${r._e.name}·${r._e.mult}倍`, typeName: r._e.name,
+        res: a > 0 ? '赢' : '输', stake: Math.abs(a), payout: a > 0 ? a * 2 - k : 0, rake: k, pnl: a > 0 ? a - k : a,
+        cap: r._capped ? '√' : '--',
+      } };
+    });
+    return out;
+  }
+  const NIU_RULES_TYPE = qz.rules.slice(1, 3);
+  const pvpCols = (extra = []) => [{ key: 'id', label: '玩家ID', type: 'text', w: 90 }, { key: 'hand', label: '牌', type: 'cards' }, ...extra, { key: 'bal', label: '带入', type: 'num', hint: '游戏前余额，选填' }, ...SLIP_ROW];
+
+  /* ---------- 通比牛牛 ---------- */
+  G.push({
+    id: 'tbnn', name: '通比牛牛', group: '对战',
+    rules: [
+      { t: '玩法', p: ['开局后所有玩家选择下注倍数，下注完成后每人发 5 张牌。', '所有玩家摊牌后，牌型最大的玩家为本局赢家，其他玩家为输家；输家按结算规则向赢家赔付。'] },
+      ...NIU_RULES_TYPE,
+      { t: '牌型倍数', table: tbl(['牌型', '倍数'], [['没牛 ~ 牛六', '1'], ['牛七 ~ 牛九', '2'], ['牛牛', '3'], ['四花牛 / 五花牛 / 四炸 / 五小牛', '4']]) },
+      { t: '结算公式', p: ['A 房间底注、M 赢家牌型倍数、X 赢家下注倍数、Y 输家下注倍数。', '输家所输 = A × M × X × Y、输家本局携带、赢家本局携带 三者取最小值。', '例：A×M×X×Y = 100，输家携带 1000，赢家携带 50 → 输家所输 50。', '赢家所赢 = 所有输家所输相加 − 抽水。抽水：赢家所赢金额 5%。', '防以小博大：带入多少，从每个输家身上最多赢多少（带入 80、3 个输家 → 最多 3 × 80 = 240）。'] },
+      { t: '托管', p: ['托管后系统依设定自动下注、摊牌、匹配；实际最大可下注倍数小于设定时，自动下最大可下注倍数。'] },
+    ],
+    inputs: [
+      { type: 'num', key: 'base', label: '房间底注' },
+      { type: 'seats', key: 'seats', rows: 5, cols: pvpCols([{ key: 'bet', label: '下注倍数', type: 'num', w: 60 }]), cardN: 5 },
+    ],
+    compute: v => winnerTakes(v, { mf: B.NIU_MULT.qz.f, useBet: true, formula: '输家所输 = 底注 A × 赢家牌型倍数 M × 赢家下注倍数 X × 输家下注倍数 Y，再与双方携带取最小' }),
+  });
+
+  /* ---------- 单挑牛牛 ---------- */
+  G.push({
+    id: 'dtnn', name: '单挑牛牛', group: '对战',
+    rules: [
+      { t: '玩法', p: ['两位玩家对战，每人发 5 张牌；发牌完成后亮牌比牌，输家按结算规则向赢家赔付。'] },
+      ...NIU_RULES_TYPE,
+      { t: '牌型倍率', table: tbl(['牌型', '倍数'], [['五小牛 / 四炸 / 五花牛 / 四花牛', '15'], ['牛牛', '10'], ['牛九 ~ 牛一', '9 ~ 1'], ['没牛', '1']]) },
+      { t: '结算公式', p: ['A 房间底注、M 赢家牌型倍数。', '输家所输 = A × M、输家本局携带、赢家本局携带 三者取最小值。', '例：A × M = 100，输家携带 1000，赢家携带 50 → 输家所输 50。赢家所赢 = 输家所输 − 抽水。', '抽水：赢家所赢金额 5%。', '防以小博大：带入 80 赢得本局，理论应得 300，实际盈利（扣抽水前）为 80。'] },
+    ],
+    inputs: [
+      { type: 'num', key: 'base', label: '房间底注' },
+      { type: 'seats', key: 'seats', rows: 2, cols: pvpCols(), cardN: 5 },
+    ],
+    compute: v => winnerTakes(v, { mf: B.NIU_MULT.dt.f, useBet: false, formula: '输家所输 = 底注 A × 赢家牌型倍数 M，再与双方携带取最小' }),
+  });
+
+  /* ---------- 牌九 ---------- */
+  const pjEval = s => {
+    const p = B.parsePJ(s);
+    if (p.error) return { error: p.error };
+    if (p.tiles.length !== 2) return { error: '应为 2 张牌' };
+    const e = B.paijiu(p.tiles); e.disp = p.tiles.map(B.pjTxt).join(' '); return e;
+  };
+  G.push({
+    id: 'pj', name: '牌九', group: '对战',
+    rules: [
+      { t: '玩法', p: ['共 32 张牌，每轮 2 局，必须玩满两局才可退出。第一局从 32 张中随机抽 8 张发给玩家（每人 2 张），第二局从余下 24 张中抽 8 张。', '定庄：抢庄倍数最高者坐庄（同倍数时携带越多机率越大，都不抢则随机）。下注：定庄后闲家选择下注倍数（携带越多可下倍数越大，超时默认最小倍数）。', '发牌：掷两颗骰子决定发牌顺序；闲家只与庄家比牌。'] },
+      { t: '牌型比较', p: ['对牌 > 点数牌。先看有无对牌，对牌且牌型相同为和局。', '没有对牌：两张点数相加取个位比较（如 8 点 + 7 点 = 15 → 5 点）；点数相同比单牌最大的那张，再相同比单牌最小的那张，还相同为和局。'] },
+      { t: '对牌大小', table: tbl(['排名', '对牌', '组成'], [['1', '至尊', '丁三 + 二四'], ['2~12', '双天 > 双地 > 双人 > 双鹅 > 双梅 > 双长三 > 双板凳 > 双斧头 > 双红头 > 双高脚 > 双零霖', '两张相同的牌'], ['13~16', '杂九 > 杂八 > 杂七 > 杂五', '两张同点数的杂牌'], ['17', '天王', '天 + 杂九（12+9=21）'], ['18', '地王', '地 + 杂九（2+9=11）'], ['19', '天杠', '天 + 人 或 天 + 杂八'], ['20', '地杠', '地 + 人 或 地 + 杂八'], ['21', '天高九', '天 + 杂七中的二五牌'], ['22', '地高九', '地 + 高脚七']]) },
+      { t: '单牌大小与点数', table: tbl(['牌', '点子', '点数'], [['天', '6-6', '12'], ['地', '1-1', '2'], ['人', '4-4', '8'], ['鹅', '1-3', '4'], ['梅', '5-5', '10'], ['长三', '3-3', '6'], ['板凳', '2-2', '4'], ['斧头', '5-6', '11'], ['红头十', '4-6', '10'], ['高脚七', '1-6', '7'], ['零霖六', '1-5', '6'], ['杂九', '4-5 / 3-6', '9'], ['杂八', '3-5 / 2-6', '8'], ['杂七', '3-4 / 2-5', '7'], ['杂五', '1-4 / 2-3', '5'], ['二四', '2-4', '6'], ['丁三', '1-2', '3']]), note: '单牌大小依表由上到下递减；同名杂牌大小相同，二四 = 丁三。' },
+      { t: '结算公式', p: ['A 房间底注、X 庄家抢庄倍数、Y 闲家下注倍数（牌九没有牌型倍数）。', '赢家所赢 = A × X × Y − 抽水；输家所输 = A × X × Y。抽水：赢家所赢 5%。', '防以小博大：带入多少最多输赢多少。庄家不够输时按各闲家理论盈利比例分配（例：庄有 100，A、B、C 理论 200 / 200 / 400 → 25 / 25 / 50）。'] },
+    ],
+    inputs: [
+      { type: 'num', key: 'base', label: '房间底注', hint: '庄家输光时可不填' },
+      { type: 'seats', key: 'seats', rows: 4, cols: [
+        { key: 'id', label: '玩家ID', type: 'text', w: 90 },
+        { key: 'hand', label: '牌（如 天 杂九 / 6-6 4-5）', type: 'tiles', tk: 'pj' },
+        { key: 'role', label: '身份', type: 'select', options: ['闲', '庄'], w: 58 },
+        { key: 'grab', label: '抢庄倍数', type: 'num', w: 60 }, { key: 'bet', label: '下注倍数', type: 'num', w: 60 },
+        { key: 'bal', label: '带入', type: 'num', hint: '游戏前余额，选填' }, ...SLIP_ROW] },
+    ],
+    compute(v) {
+      return duel(v, {
+        oneDeck: false, useGrab: true, showMult: false, tie: true, evaluate: pjEval,
+        compare: (a, b) => cmpKey(a.key, b.key),
+        win: (A, p, b, Y, X) => A * X * Y, lose: (A, p, b, Y, X) => A * X * Y,
+        winTxt: (p, b, Y, X, A) => `${A} × ${X} × ${Y}`, loseTxt: (p, b, Y, X, A) => `−${A} × ${X} × ${Y}`,
+        formulaTxt: X => `输赢 = 底注 A × 庄抢庄倍数 X(${X}) × 闲下注倍数 Y（无牌型倍数，同牌为和局）`,
+      });
+    },
+  });
+
+  /* ---------- 百家乐 ---------- */
+  const BAC = [['b', '庄', 0.95, '1 赔 1.95'], ['p', '闲', 1, '1 赔 2'], ['t', '和', 8, '1 赔 9'], ['bp', '庄对', 11, '1 赔 12'], ['pp', '闲对', 11, '1 赔 12']];
+  G.push({
+    id: 'bjl', name: '百家乐', group: '百人',
+    rules: [
+      { t: '玩法', p: ['8 副牌（不含大小王，每副 52 张）共 416 张。', '庄闲各先派两张牌，闲家先发；第一轮未分胜负再按牌例补牌，每方最多补 1 张。最接近 9 点者胜，同点为和局。', '点数：A = 1，2~9 按牌面，10 / J / Q / K = 0；合计取个位。'] },
+      { t: '咪牌规则', p: ['押注庄、闲的玩家可参与咪牌；只押和、庄对、闲对不可咪牌。', '同时押注庄闲时，只能咪押注金额多的一方；金额相同只能咪庄家牌。咪牌与补牌期都是闲家先咪、庄家后咪，超时系统自动翻牌。'] },
+      { t: '闲家补牌', table: tbl(['起手点数', '补牌规则'], [['0 ~ 5', '须补牌'], ['6 / 7', '不须补牌'], ['8 / 9', '天生赢家']]), note: '先判断闲家是否需要补牌。' },
+      { t: '庄家补牌', table: tbl(['起手点数', '补牌规则'], [['0 ~ 2', '须补牌'], ['3', '闲家第三张是 8 不补，其余须补'], ['4', '闲家第三张是 0、1、8、9 不补，其余须补'], ['5', '闲家第三张是 0、1、2、3、8、9 不补，其余须补'], ['6', '闲家第三张是 0、1、2、3、4、5、8、9 不补，其余须补'], ['7', '不须补牌'], ['8 / 9', '天生赢家']]), note: '闲家起手 6 或 7 点不补牌时，庄家起手 5 点或以下必须补第三张。' },
+      { t: '赔付', table: tbl(['投注点', '赔付', '获胜条件'], [['庄', '1 赔 1.95', '庄点数大于闲'], ['闲', '1 赔 2', '闲点数大于庄'], ['和', '1 赔 9', '庄闲点数相同'], ['庄对', '1 赔 12', '庄起手 2 张相同'], ['闲对', '1 赔 12', '闲起手 2 张相同']]), note: '「1 赔 N」为含本金的返还。和局时庄、闲下注退回，且不计有效投注；同时押注庄、闲时，有效打码只计算庄闲押注差；其他情况有效投注 = 实际下注。本游戏不抽水。' },
+      { t: '限红', table: tbl(['投注点', '体验房', '初级房', '中级房', '高级房'], [['庄 / 闲', '4~250', '40~2500', '200~10000', '500~30000'], ['和', '4~250', '40~1500', '200~3000', '500~5000'], ['庄对 / 闲对', '4~250', '40~1000', '200~2500', '500~3500']]) },
+    ],
+    inputs: [
+      { type: 'cardsField', key: 'player', label: '闲家牌（2~3 张，依发牌顺序）' },
+      { type: 'cardsField', key: 'banker', label: '庄家牌（2~3 张，依发牌顺序）' },
+      { type: 'bets', key: 'bets', label: '玩家下注', points: BAC.map(([k, l]) => ({ k, l })) },
+      { type: 'slip', fields: [...SLIP_TOTAL, { key: 'valid', label: '有效投注' }] },
+    ],
+    compute(v) {
+      const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+      const P = B.parseCards(v.player || ''), K = B.parseCards(v.banker || '');
+      if (P.error || K.error) { out.warns.push((P.error ? '闲家牌：' + P.error : '') + (K.error ? ' 庄家牌：' + K.error : '')); return out; }
+      if (P.cards.length < 2 || K.cards.length < 2) { out.warns.push('庄、闲各至少 2 张牌'); return out; }
+      if (P.cards.length > 3 || K.cards.length > 3) { out.warns.push('每方最多 3 张牌'); return out; }
+      const r = B.baccarat(P.cards, K.cards);
+      out.steps.push('<b>① 补牌检查</b>　' + r.why.join('；'));
+      r.msgs.forEach(m => out.warns.push('补牌不符规则：' + m + '（请检查输入或该局是否异常）'));
+      const ptxt = cs => cs.map(c => `${B.cardTxt(c)}(${B.bacV(c)})`).join(' + ');
+      out.steps.push(`<b>② 点数</b>　闲：${ptxt(P.cards)} → <b>${r.p} 点</b>；庄：${ptxt(K.cards)} → <b>${r.b} 点</b>`);
+      const win = r.p > r.b ? 'p' : r.b > r.p ? 'b' : 't';
+      const pp = P.cards[0].r === P.cards[1].r, bp = K.cards[0].r === K.cards[1].r;
+      out.steps.push(`<b>③ 结果</b>　${win === 'p' ? '闲赢' : win === 'b' ? '庄赢' : '和局'}${pp ? '，闲对' : ''}${bp ? '，庄对' : ''}`);
+      const bets = v.bets || {}; const items = [];
+      BAC.forEach(([k, l, o, ot]) => {
+        const bet = num(bets[k]) || 0; if (!bet) return;
+        let hit, refund = false;
+        if (k === 'b' || k === 'p') { hit = win === k; refund = win === 't'; }
+        else if (k === 't') hit = win === 't';
+        else hit = k === 'pp' ? pp : bp;
+        const profit = refund ? 0 : hit ? bet * o : -bet;
+        items.push({ label: l, bet, res: refund ? '和局退回' : hit ? '中' : '不中', odds: ot, profit, rate: 0 });
+        out.steps.push(`${l}：下注 ${bet} → ${refund ? '和局退回本金，输赢 0' : hit ? `赢 ${bet} × ${o} = ${fx(profit)}，返还 ${fx(bet + profit)}` : `输 ${bet}`}`);
+      });
+      betSettle(items, out);
+      const bb = num(bets.b) || 0, pb = num(bets.p) || 0;
+      let valid = out.totals.stake;
+      if (win === 't') { valid -= bb + pb; out.steps.push(`有效投注：和局时庄、闲下注不计 → ${fx(out.totals.stake)} − ${fx(bb + pb)} = ${fx(valid)}`); }
+      else if (bb && pb) { valid = valid - bb - pb + Math.abs(bb - pb); out.steps.push(`有效投注：同时押庄闲只计差额 |${bb} − ${pb}| = ${fx(Math.abs(bb - pb))} → ${fx(valid)}`); }
+      out.totals.valid = valid;
+      out.steps.push(`合计：投注 ${fx(out.totals.stake)}，派彩（含本金）${fmt(out.totals.payout)}，盈亏 ${fmt(out.totals.pnl)}；本游戏不抽水`);
+      return out;
+    },
+  });
+
+  /* ---------- 万人推筒子 ---------- */
+  const TZ_DOORS = [['s', '上门'], ['t', '天门'], ['x', '下门']];
+  const TZ_CORNERS = [['sj', '上角', ['s', 't']], ['xj', '下角', ['t', 'x']], ['q', '桥', ['s', 'x']]];
+  const tzEval = s => {
+    const p = B.parseTiles(s, 2);
+    if (p.error) return { error: p.error };
+    if (p.tiles.length !== 2) return { error: '应为 2 张牌' };
+    const e = B.tuitong(p.tiles); e.disp = p.tiles.map(B.tileTxt).join(' '); e.tiles = p.tiles; return e;
+  };
+  G.push({
+    id: 'wrtz', name: '万人推筒子', group: '百人',
+    rules: [
+      { t: '用牌', p: ['单一色筒子牌（一筒到九筒各 4 张，共 36 张）+ 白皮 4 张，共 40 张，每局重新洗牌。'] },
+      { t: '投注', p: ['下注区域 6 个：上门、天门、下门、上角、下角、桥，可同时下多个区域。', '发牌：掷 2 颗骰子，从「上门」逆时针数到对应位置开始发牌；庄家、上门、天门、下门各 2 张。'] },
+      { t: '庄闲输赢', p: ['庄家分别与上门、天门、下门比较：该门的牌大于庄家则该门赢。', '上角（上门 + 天门）、下角（天门 + 下门）、桥（上门 + 下门）：两个相邻位置都大于庄家为赢；只有一个大于庄家为和，退还下注；其他为输。'] },
+      { t: '牌型大小', p: ['豹子（两张相同）> 二八杠（二筒 + 八筒）> 9 点 > 8 点 > … > 1 点 > 0 点。', '点数 = 两张相加取个位。白板算 10 点。', '牌型或点数相同时，比较两张中点数较大的牌；仍相同则庄家赢。'] },
+      { t: '限红（每个下注区）', table: tbl(['房间', '限红'], [['体验房', '2 ~ 100'], ['初级房', '20 ~ 1000'], ['中级房', '200 ~ 10000'], ['高级房', '500 ~ 25000']]) },
+      { t: '结算', p: ['抽水：赢家所赢金额 5%。有效投注 = 玩家总下注 − 和局区域退还的金额。', '⚠ 待注单验证：各区域 1 赔 1；白板在点数计算中算 10 点（个位 0）。'] },
+    ],
+    inputs: [
+      { type: 'cardsField', key: 'banker', label: '庄家牌', tiles: true, tk: 'tz' },
+      ...TZ_DOORS.map(([k, l]) => ({ type: 'cardsField', key: 'h_' + k, label: l + '的牌', tiles: true, tk: 'tz' })),
+      { type: 'bets', key: 'bets', label: '玩家下注', points: [...TZ_DOORS, ...TZ_CORNERS].map(([k, l]) => ({ k, l })) },
+      { type: 'slip', fields: [...SLIP_TOTAL, { key: 'valid', label: '有效投注' }] },
+    ],
+    compute(v) {
+      const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+      const bk = tzEval(v.banker || '');
+      if (bk.error) { out.warns.push('庄家牌：' + bk.error); return out; }
+      out.steps.push(`庄家：${bk.disp} → <b>${bk.name}</b>`);
+      const res = {}; const all = [...bk.tiles];
+      for (const [k, l] of TZ_DOORS) {
+        const e = tzEval(v['h_' + k] || '');
+        if (e.error) { out.warns.push(`${l}：${e.error}`); return out; }
+        all.push(...e.tiles);
+        res[k] = cmpKey(e.key, bk.key) > 0;
+        out.steps.push(`${l}：${e.disp} → <b>${e.name}</b><span class="dim">　${e.how}</span> → ${res[k] ? '大于庄家，赢' : '不大于庄家，输'}`);
+      }
+      const cnt = {}; all.forEach(t => cnt[t] = (cnt[t] || 0) + 1);
+      Object.keys(cnt).forEach(t => { if (cnt[t] > 4) out.warns.push(`${B.tileTxt(+t)} 出现 ${cnt[t]} 张（每种只有 4 张）`); });
+      const bets = v.bets || {}; const items = []; let refund = 0;
+      TZ_DOORS.forEach(([k, l]) => {
+        const bet = num(bets[k]) || 0; if (!bet) return;
+        items.push({ label: l, bet, res: res[k] ? '赢' : '输', odds: '1:1', profit: res[k] ? bet : -bet, rate: 0.05 });
+      });
+      TZ_CORNERS.forEach(([k, l, [a, b]]) => {
+        const bet = num(bets[k]) || 0; if (!bet) return;
+        const n = (res[a] ? 1 : 0) + (res[b] ? 1 : 0);
+        if (n === 1) refund += bet;
+        items.push({ label: l, bet, res: n === 2 ? '赢' : n === 1 ? '和（退还）' : '输', odds: '1:1', profit: n === 2 ? bet : n === 1 ? 0 : -bet, rate: 0.05 });
+        out.steps.push(`${l}（${TZ_DOORS.find(x => x[0] === a)[1]} + ${TZ_DOORS.find(x => x[0] === b)[1]}）：${n} 门大于庄家 → ${n === 2 ? '赢' : n === 1 ? '和，退还下注' : '输'}`);
+      });
+      betSettle(items, out);
+      out.totals.valid = out.totals.stake - refund;
+      out.steps.push(`抽水 = 各赢区赢额 × 5%，共 ${fx(out.totals.rake)}；盈亏 ${fmt(out.totals.pnl)}；有效投注 = ${fx(out.totals.stake)} − 和局退还 ${fx(refund)} = ${fx(out.totals.valid)}`);
+      return out;
+    },
+  });
+
+  /* ---------- 奔驰宝马 ---------- */
+  const CARS = [['ferrari', '法拉利', 40], ['lambo', '兰博基尼', 25], ['maserati', '玛莎拉蒂', 15], ['porsche', '保时捷', 10], ['lexus', '雷克萨斯', 5], ['vw', '大众', 5], ['benz', '奔驰', 5], ['bmw', '宝马', 5]];
+  G.push({
+    id: 'bcbm', name: '奔驰宝马', group: '转盘',
+    rules: [
+      { t: '玩法', p: ['每局 20 秒押注时间，可押任意下注点；押注结束后开奖，灯光转动圈数不定，最终停留位置即开奖结果。押中时下注分值乘以倍数返还。', '共 8 个下注点，可同时任意押注。按赔率赔付，不抽水。'] },
+      { t: '结算公式', p: ['A = 本局开奖点倍数；X = 玩家在该开奖点下注；Y = 玩家本局总下注。', '玩家中奖所赢 = A × X − Y。'] },
+      { t: '倍数', table: tbl(['下注点', '倍数'], CARS.map(c => [c[1], c[2]])) },
+      { t: '下注点最高限额', table: tbl(['下注点', '体验房', '初级房', '中级房', '高级房'], [['法拉利', '150', '250', '500', '1000'], ['兰博基尼', '200', '350', '600', '1500'], ['玛莎拉蒂', '250', '450', '700', '2000'], ['保时捷', '300', '550', '800', '2500'], ['雷克萨斯 / 大众 / 奔驰 / 宝马', '900', '1500', '3000', '6000']]) },
+    ],
+    inputs: [
+      { type: 'select', key: 'hit', label: '开奖结果', options: CARS.map(c => [c[0], c[1]]) },
+      { type: 'bets', key: 'bets', label: '玩家下注', points: CARS.map(c => ({ k: c[0], l: c[1] })) },
+      { type: 'slip', fields: SLIP_TOTAL },
+    ],
+    compute(v) {
+      const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+      const hit = CARS.find(c => c[0] === (v.hit || 'ferrari'));
+      out.steps.push(`开奖：<b>${hit[1]}</b>（${hit[2]} 倍）`);
+      const bets = v.bets || {}; let Y = 0, AX = 0;
+      out.cols = [{ key: 'pt', label: '下注点' }, { key: 'bet', label: '下注 X', money: 1 }, { key: 'res', label: '结果' }, { key: 'odds', label: '倍数 A' }, { key: 'win', label: 'A × X', money: 1 }];
+      CARS.forEach(([k, l, o]) => {
+        const bet = num(bets[k]) || 0; if (!bet) return;
+        Y += bet; const w = k === hit[0] ? o * bet : 0; AX += w;
+        out.rows.push({ cells: { pt: l, bet, res: w ? '中' : '不中', odds: o, win: w } });
+        if (w) out.steps.push(`${l}：${o} × ${bet} = ${fx(w)}`);
+      });
+      out.totals = { stake: Y, payout: AX, rake: 0, pnl: AX - Y };
+      out.steps.push(`所赢 = A × X − Y = ${fx(AX)} − ${fx(Y)} = ${fmt(AX - Y)}`);
+      return out;
+    },
+  });
+
+  /* ---------- 多福多财（243 路老虎机） ---------- */
+  // 赔付为「总投注的倍数」：帮助页以总投注 2.5 显示，换算成倍数
+  const DF = [['boat', '宝船', [1.2, 2.4, 10]], ['phoenix', '凤凰', [0.6, 1.2, 6]], ['turtle', '金龟', [0.4, 1, 5]], ['ingot', '元宝', [0.3, 0.6, 3]], ['coin', '铜钱', [0.1, 0.2, 1.5]],
+    ['A', 'A', [0.1, 0.2, 1]], ['K', 'K', [0.1, 0.2, 1]], ['Q', 'Q', [0.1, 0.2, 1]], ['J', 'J', [0.1, 0.2, 1]], ['10', '10', [0.1, 0.2, 1]], ['9', '9', [0.1, 0.2, 1]]];
+  const DF_ALIAS = { 船: 'boat', 宝船: 'boat', 凤: 'phoenix', 凤凰: 'phoenix', 龟: 'turtle', 金龟: 'turtle', 乌龟: 'turtle', 元宝: 'ingot', 金元宝: 'ingot', 钱: 'coin', 铜钱: 'coin', 钱袋: 'coin', 福: 'W', 百搭: 'W', WILD: 'W', W: 'W', 聚宝盆: 'S', 金币: 'S', 散: 'S', SCATTER: 'S', S: 'S', A: 'A', K: 'K', Q: 'Q', J: 'J', 10: '10', 9: '9' };
+  const dfName = k => k === 'W' ? '福(Wild)' : k === 'S' ? 'Scatter' : DF.find(d => d[0] === k)[1];
+  G.push({
+    id: 'dfdc', name: '多福多财', group: '电子',
+    rules: [
+      { t: 'Wild / Scatter', p: ['Wild「福」：可替代除 Scatter 以外的所有图标达成连线，仅出现在第 2、3、4、5 轮。画面出现福时会收集福蝠入奖池，有机会触发红利游戏。', 'Scatter：画面出现 3 / 4 / 5 个，获得 10 / 15 / 20 次免费旋转。'] },
+      { t: '赔付表（总投注 ¥2.5 时）', table: tbl(['图标', '5 连', '4 连', '3 连', '= 总投注 ×'], DF.filter((d, i) => i < 6).map(d => [d[0] === 'A' ? 'A / K / Q / J / 10 / 9' : d[1], ...[2, 1, 0].map(i => '¥' + +(d[2][i] * 2.5).toFixed(2)), d[2].slice().reverse().join(' / ')])) },
+      { t: '免费游戏', p: ['出现 3 / 4 / 5 个 Scatter → 10 / 15 / 20 次免费旋转。免费游戏内没有 A、K、Q、J、10、9 图标。', '免费游戏中可再触发，每次再触发增加 10 次，最多 60 次。'] },
+      { t: '奖励游戏', p: ['盘面出现「福」即有机会获得红利游戏：点击金币翻牌收集，相同奖项图标收集到 3 个即获得对应奖项；30 秒未完成由系统自动翻牌。'] },
+      { t: '243 路', p: ['转轮从左至右连续出现 3 个以上相同图标（每轮任一位置皆可）即依赔率得分。', '得分 = 该图标赔率 × 路数；路数 = 每一轮中该图标（含 Wild）出现个数相乘。', '游戏出现故障时，所有赔分和游戏都视为无效。', '⚠ 待注单验证：多个图标同时中奖时得分相加；赔付金额随总投注等比例换算。'] },
+    ],
+    inputs: [
+      { type: 'num', key: 'bet', label: '总投注' },
+      { type: 'select', key: 'free', label: '本局类型', options: [['0', '一般旋转'], ['1', '免费旋转（不扣投注）']] },
+      ...[1, 2, 3, 4, 5].map(i => ({ type: 'text', key: 'r' + i, label: `第 ${i} 轮（上→下）`, hint: '如 宝船 A 福' })),
+      { type: 'slip', fields: [{ key: 'stake', label: '投注' }, { key: 'payout', label: '赢分 / 派彩' }, { key: 'pnl', label: '盈亏' }] },
+    ],
+    compute(v) {
+      const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+      const bet = num(v.bet); if (isNaN(bet)) { out.warns.push('请填写总投注'); return out; }
+      const reels = [];
+      for (let i = 1; i <= 5; i++) {
+        const toks = String(v['r' + i] || '').toUpperCase().replace(/[，,、;；|/]/g, ' ').trim().split(/\s+/).filter(Boolean);
+        if (!toks.length) { out.warns.push(`请输入第 ${i} 轮的图标`); return out; }
+        const ks = [];
+        for (const t of toks) { const k = DF_ALIAS[t]; if (!k) { out.warns.push(`第 ${i} 轮：看不懂「${t}」（可用：宝船 凤凰 金龟 元宝 铜钱 A K Q J 10 9 福 聚宝盆）`); return out; } ks.push(k); }
+        if (i === 1 && ks.includes('W')) out.warns.push('第 1 轮出现「福」：规则写明 Wild 只出现在第 2~5 轮，请检查输入');
+        reels.push(ks);
+      }
+      out.steps.push('盘面：' + reels.map((r, i) => `第${i + 1}轮［${r.map(dfName).join('、')}］`).join(' '));
+      const unit = bet;
+      out.cols = [{ key: 'pt', label: '图标' }, { key: 'n', label: '连线轮数' }, { key: 'ways', label: '路数' }, { key: 'odds', label: '赔率(×总投注)' }, { key: 'win', label: '得分', money: 1 }];
+      let total = 0;
+      DF.forEach(([k, l, pay]) => {
+        let n = 0, ways = 1; const per = [];
+        for (let i = 0; i < 5; i++) {
+          const c = reels[i].filter(x => x === k || (i > 0 && x === 'W')).length;
+          if (!c) break; ways *= c; n++; per.push(c);
+        }
+        if (n < 3) return;
+        const o = pay[n - 3]; const w = o * unit * ways; total += w;
+        out.rows.push({ cells: { pt: l, n: n + ' 连', ways, odds: o, win: w } });
+        out.steps.push(`${l}：前 ${n} 轮每轮个数（含福）${per.join(' × ')} = ${ways} 路 → ${o} × 总投注 ${bet} × ${ways} = ${fx(w)}`);
+      });
+      const sc = reels.flat().filter(x => x === 'S').length;
+      if (sc >= 3) out.steps.push(`Scatter ${sc} 个 → 触发 ${({ 3: 10, 4: 15 })[sc] || 20} 次免费旋转`);
+      if (!out.rows.length) out.steps.push('没有 3 连以上的图标，本局不得分');
+      const stake = v.free === '1' ? 0 : bet;
+      out.totals = { stake, payout: total, pnl: total - stake };
+      out.steps.push(`盈亏 = 得分 ${fx(total)} − 投注 ${fx(stake)}${v.free === '1' ? '（免费旋转不扣投注）' : ''} = ${fmt(total - stake)}`);
+      out.warns.push('⚠ 待注单验证：多个图标同时中奖时得分相加；赔付随总投注等比例换算。');
+      return out;
+    },
+  });
+
+  /* ---------- 捕鱼大亨 ---------- */
+  const FISH = [[2, '2X 鱼'], [3, '3X 鱼'], [4, '4X 鱼'], [5, '5X 鱼'], [6, '6X 鱼'], [7, '7X 鱼'], [8, '8X 鱼'], [9, '9X 海星'], [10, '10X 鱼'], [12, '12X 鱼'], [15, '15X 鱼'], [18, '18X 魟鱼'], [20, '20X 河豚'], [25, '25X 水母'], [30, '30X 海龟'], [40, '40X 剑鱼'], [50, '50X 狮子鱼'], [80, '80X 银锤头鲨'], [100, '100X 金锤头鲨']];
+  const SPECIAL = [['lantern', '鱼王·灯笼鱼 50~150X', 50, 150], ['whale', '蓝鲸 100~300X', 100, 300], ['pearl', '珍珠抽抽乐 2~1000X', 2, 1000], ['chest', '藏宝箱 40~200X', 40, 200], ['crab', '螃蟹机关炮 10X + 免费子弹', 10, 10]];
+  G.push({
+    id: 'byd', name: '捕鱼大亨', group: '电子',
+    rules: [
+      { t: '玩法规则', p: ['多人捕鱼游戏，子弹路径取决于大炮方向；点击屏幕开炮，长按连续发炮。', '击杀成功后获得奖励 = 大炮底分 × 鱼种赔率倍数。本游戏不抽水。', '点击炮台左右的加减按钮可切换子弹底分；每位玩家场上子弹最多 10 颗，每颗可有不同押分；调整押分不会改变已发射子弹的押分。', '子弹碰到画面边界会反弹，直到碰撞到任何鱼种才产生结果。如遇断线，系统返还玩家场上子弹与押分。'] },
+      { t: '鱼种倍率', table: tbl(['倍率', '鱼种'], FISH.map(f => [f[0] + 'X', f[1].replace(/^\d+X\s*/, '')])) },
+      { t: '特殊鱼种', table: tbl(['名称', '奖励', '断线处理'], [['鱼王 - 灯笼鱼', '随机 50 ~ 150 倍', '—'], ['海洋霸主 - 蓝鲸', '玩家合作攻击，有机会取得 100 ~ 300 倍，直到蓝鲸离开', '—'], ['深海秘宝 - 珍珠抽抽乐', '捕获珍珠或每发子弹击中任何鱼种都有机会触发，2 ~ 1000 倍', '系统协助选择最左边的珍珠'], ['深海夺宝 - 藏宝箱', '触发转轮，选择幸运位置，40 ~ 200 倍', '系统协助选择转轮中间位置'], ['特殊武器 - 螃蟹机关炮', '10 倍基本奖励 + 随机 20 ~ 100 发免费子弹；用免费子弹再次击中可累积子弹，无上限', '返还得分（免费子弹数量 × 押分）']]) },
+      { t: '介面', p: ['炮分调整：加减炮座押分（拥有机关炮时无法使用）。自动射击：连续发炮。瞄准锁定：无视其他鱼的阻挡，攻击选定目标。'] },
+    ],
+    inputs: [
+      { type: 'seats', key: 'shots', rows: 3, cols: [
+        { key: 'id', label: '备注', type: 'text', w: 80, hint: '如 第1发' },
+        { key: 'shot', label: '炮分（押分）', type: 'num', w: 70 },
+        { key: 'fish', label: '击中鱼种', type: 'select', w: 190, options: [['miss', '未击杀'], ...FISH.map(f => ['f' + f[0], f[1]]), ...SPECIAL.map(s => [s[0], s[1]])] },
+        { key: 'mult', label: '实得倍数', type: 'num', w: 70, hint: '特殊鱼种的随机倍数' },
+        { key: 'free', label: '免费子弹', type: 'select', options: ['否', '是'], w: 58 },
+        { key: 's_payout', label: '派彩', type: 'num', slip: true },
+      ] },
+      { type: 'slip', fields: [{ key: 'stake', label: '总押分' }, { key: 'payout', label: '总派彩' }, { key: 'pnl', label: '盈亏' }] },
+    ],
+    compute(v) {
+      const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
+      const rows = (v.shots || []).filter(r => String(r.shot ?? '').trim());
+      if (!rows.length) { out.warns.push('请输入至少一发子弹的炮分'); return out; }
+      out.cols = [{ key: 'who', label: '子弹' }, { key: 'bet', label: '炮分', money: 1 }, { key: 'fish', label: '鱼种' }, { key: 'odds', label: '倍数' }, { key: 'payout', label: '派彩', cmp: 's_payout', money: 1 }];
+      let stake = 0, pay = 0;
+      out.steps.push('奖励 = 大炮底分（押分）× 鱼种倍率；不抽水。免费子弹不扣押分。');
+      rows.forEach((r, i) => {
+        const shot = num(r.shot) || 0; const f = r.fish || 'miss';
+        let m = 0, name = '未击杀';
+        if (f[0] === 'f' && f !== 'free') { m = +f.slice(1); name = FISH.find(x => x[0] === m)[1]; }
+        const sp = SPECIAL.find(s => s[0] === f);
+        if (sp) {
+          name = sp[1]; const um = num(r.mult);
+          if (sp[0] === 'crab') m = 10;
+          else if (isNaN(um)) { out.warns.push(`第 ${i + 1} 行：${sp[1]} 的倍数是随机的，请填「实得倍数」`); m = 0; }
+          else { m = um; if (um < sp[2] || um > sp[3]) out.warns.push(`第 ${i + 1} 行：${sp[1]} 倍数 ${um} 超出规则范围 ${sp[2]}~${sp[3]}`); }
+        }
+        const cost = r.free === '是' ? 0 : shot; stake += cost;
+        const w = shot * m; pay += w;
+        const who = esc(r.id || `第 ${i + 1} 发`);
+        out.rows.push({ src: r, cells: { who, bet: shot, fish: name, odds: m ? m + 'X' : '—', payout: w } });
+        out.steps.push(`${who}：押分 ${shot}${r.free === '是' ? '（免费子弹）' : ''} → ${m ? `${name}，${shot} × ${m} = ${fx(w)}` : '未击杀，0'}`);
+      });
+      out.totals = { stake, payout: pay, pnl: pay - stake };
+      out.steps.push(`合计：总押分 ${fx(stake)}，总派彩 ${fx(pay)}，盈亏 ${fmt(pay - stake)}`);
       return out;
     },
   });

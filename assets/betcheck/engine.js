@@ -138,7 +138,9 @@
   }
   // 倍数方案
   const NIU_MULT = {
+    qz: { label: '官方：没牛~牛六 1 倍 / 牛七~牛九 2 倍 / 牛牛 3 倍 / 四花牛以上 4 倍', f: lvl => lvl >= 11 ? 4 : lvl >= 10 ? 3 : lvl >= 7 ? 2 : 1 },
     classic: { label: '没牛~牛六 1 倍 / 牛七~牛九 2 倍 / 牛牛以上 3 倍', f: lvl => lvl >= 10 ? 3 : lvl >= 7 ? 2 : 1 },
+    dt: { label: '单挑：没牛 1 倍 / 牛几就几倍 / 牛牛 10 倍 / 四花牛以上 15 倍', f: lvl => lvl === 0 ? 1 : lvl <= 10 ? lvl : 15 },
     linear: { label: '牛几就几倍（没牛 1 倍、牛牛 10 倍、特殊牌型 11 倍以上）', f: lvl => lvl === 0 ? 1 : lvl <= 10 ? lvl : 10 + (lvl - 10) },
   };
 
@@ -284,9 +286,98 @@
     return { v: soft ? s + 10 : s, soft };
   }
 
+
+  /* ---------------- 百家乐 ---------------- */
+  const bacV = c => c.r >= 10 ? 0 : c.r;
+  const bacPts = cs => cs.reduce((a, c) => a + bacV(c), 0) % 10;
+  // 依补牌规则检查张数；回传 { p, b, msgs[] }
+  function baccarat(P, Bk) {
+    const msgs = [];
+    const p2 = bacPts(P.slice(0, 2)), b2 = bacPts(Bk.slice(0, 2));
+    const natural = p2 >= 8 || b2 >= 8;
+    let pDraw = false, bDraw = false, why = [];
+    if (natural) why.push(`起手 闲 ${p2} 点 / 庄 ${b2} 点，有「天生赢家」(8/9 点) → 双方都不补牌`);
+    else {
+      pDraw = p2 <= 5;
+      why.push(`闲起手 ${p2} 点 → ${pDraw ? '须补牌' : '不须补牌'}`);
+      if (!pDraw) { bDraw = b2 <= 5; why.push(`闲没补牌，庄起手 ${b2} 点 → ${bDraw ? '须补牌（≤5 点）' : '不须补牌'}`); }
+      else if (P.length >= 3) {
+        const t = bacV(P[2]);
+        const no = { 3: [8], 4: [0, 1, 8, 9], 5: [0, 1, 2, 3, 8, 9], 6: [0, 1, 2, 3, 4, 5, 8, 9] };
+        bDraw = b2 <= 2 ? true : b2 >= 7 ? false : !no[b2].includes(t);
+        why.push(`闲第三张 ${t} 点，庄起手 ${b2} 点 → ${bDraw ? '须补牌' : '不须补牌'}`);
+      }
+    }
+    const pn = pDraw ? 3 : 2;
+    if (P.length !== pn) msgs.push(`闲家依规则应有 ${pn} 张牌，输入 ${P.length} 张`);
+    if (pDraw && P.length < 3) return { p: bacPts(P), b: bacPts(Bk), why, msgs };
+    const bn = bDraw ? 3 : 2;
+    if (Bk.length !== bn) msgs.push(`庄家依规则应有 ${bn} 张牌，输入 ${Bk.length} 张`);
+    return { p: bacPts(P), b: bacPts(Bk), why, msgs, p2, b2 };
+  }
+
+  /* ---------------- 牌九（32 张，两张一副） ---------------- */
+  // [名称, 点数(未取个位), 单牌大小, 点子]
+  const PJ = [
+    ['天', 12, 16, ['66']], ['地', 2, 15, ['11']], ['人', 8, 14, ['44']], ['鹅', 4, 13, ['13']],
+    ['梅', 10, 12, ['55']], ['长三', 6, 11, ['33']], ['板凳', 4, 10, ['22']], ['斧头', 11, 9, ['56']],
+    ['红头', 10, 8, ['46']], ['高脚', 7, 7, ['16']], ['零霖', 6, 6, ['15']],
+    ['杂九', 9, 5, ['45', '36']], ['杂八', 8, 4, ['35', '26']], ['杂七', 7, 3, ['34', '25']], ['杂五', 5, 2, ['14', '23']],
+    ['二四', 6, 1, ['24']], ['丁三', 3, 1, ['12']],
+  ];
+  const PJ_ALIAS = { 红头十: '红头', 高脚七: '高脚', 零霖六: '零霖', 鹅牌: '鹅', 梅花: '梅', 天牌: '天', 地牌: '地', 人牌: '人', 梅牌: '梅' };
+  function parsePJ(str) {
+    const toks = String(str || '').replace(/[，,、;；|/+]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const tiles = [];
+    for (let t of toks) {
+      t = PJ_ALIAS[t] || t;
+      const pip = t.replace(/[-:：xX*]/g, '');
+      let d;
+      if (/^[1-6]{2}$/.test(pip)) {
+        const k = [...pip].sort().join('');
+        d = PJ.find(x => x[3].includes(k));
+        if (!d) return { tiles, error: `${t} 不是牌九的牌` };
+        tiles.push({ name: d[0], pts: d[1], rank: d[2], pip: k });
+      } else if ((d = PJ.find(x => x[0] === t))) tiles.push({ name: d[0], pts: d[1], rank: d[2], pip: d[3][0] });
+      else return { tiles, error: `看不懂「${t}」，请写牌名（天、地、杂九…）或点子（如 6-6、2-5）` };
+    }
+    if (tiles.length && tiles.length !== 2) return { tiles, error: `应为 2 张，目前 ${tiles.length} 张` };
+    return { tiles, error: '' };
+  }
+  const pjTxt = t => t.name + (/^杂/.test(t.name) ? `(${t.pip[0]}-${t.pip[1]})` : '');
+  const PJ_PAIRS = ['至尊', '双天', '双地', '双人', '双鹅', '双梅', '双长三', '双板凳', '双斧头', '双红头', '双高脚', '双零霖', '杂九', '杂八', '杂七', '杂五', '天王', '地王', '天杠', '地杠', '天高九', '地高九'];
+  function paijiu(tiles) {
+    const [a, b] = tiles.slice().sort((x, y) => y.rank - x.rank || y.pts - x.pts);
+    const has = (n, m) => (a.name === n && b.name === m) || (a.name === m && b.name === n);
+    let pair = null;
+    if (has('丁三', '二四')) pair = '至尊';
+    else if (a.name === b.name) pair = /^杂/.test(a.name) ? a.name : '双' + a.name;
+    else if (has('天', '杂九')) pair = '天王';
+    else if (has('地', '杂九')) pair = '地王';
+    else if (has('天', '人') || has('天', '杂八')) pair = '天杠';
+    else if (has('地', '人') || has('地', '杂八')) pair = '地杠';
+    else if (has('天', '杂七') && [a, b].some(t => t.pip === '25')) pair = '天高九';
+    else if (has('地', '高脚')) pair = '地高九';
+    const sum = a.pts + b.pts, p = sum % 10;
+    if (pair) return { name: pair, key: [1, PJ_PAIRS.length - PJ_PAIRS.indexOf(pair)], how: `对牌「${pair}」` };
+    return { name: p + ' 点', key: [0, p, a.rank, b.rank], how: `${a.pts}+${b.pts}=${sum}，取个位 ${p}；单牌大：${a.name}，单牌小：${b.name}` };
+  }
+
+  /* ---------------- 推筒子（白板算 10 点） ---------------- */
+  function tuitong(tiles) {
+    const t = tiles.map(x => x === 0.5 ? 10 : x);
+    const [a, b] = t.slice().sort((x, y) => y - x);
+    const tx = x => x === 10 ? '白' : x;
+    if (a === b) return { name: (a === 10 ? '白板' : CN[a] + '筒') + '豹子', key: [3, a], how: '两张相同' };
+    if (a === 8 && b === 2) return { name: '二八杠', key: [2], how: '二筒 + 八筒' };
+    const p = (a + b) % 10;
+    return { name: p + '点', key: [1, p, a], how: `${tx(a)}+${tx(b)}=${a + b}，取个位 ${p}；大牌 ${tx(a)}` };
+  }
+
   global.BC = {
     tr2, fmt, fx, num, cmpKey, CN,
     SUIT_SYM, SUIT_NAME, rankTxt, suitPow, cardTxt, parseCards, dupCheck,
     niuClassic, NIU_MULT, niuLaizi, sangong, zjh, zjhCmp, parseTiles, tileTxt, erba, bjValue,
+    bacV, bacPts, baccarat, PJ, parsePJ, pjTxt, paijiu, tuitong,
   };
 })(window);

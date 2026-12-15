@@ -286,7 +286,7 @@
     function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1600); }
 
     /* ---------------- 侧栏 ---------------- */
-    const GROUPS = { '对战': '对战类 · 庄闲', '百人': '百人类', '转盘': '转盘类' };
+    const GROUPS = { '对战': '对战类 · 庄闲', '百人': '百人类', '转盘': '转盘类', '电子': '电子类 · 捕鱼 / 老虎机' };
     $('side').innerHTML = Object.keys(GROUPS).map(g =>
       `<h4>${GROUPS[g]}</h4>` + GAMES.filter(x => x.group === g).map(x =>
         `<button class="g-btn" data-g="${x.id}">${x.name}${x.sample ? '<span class="s">样本</span>' : ''}</button>`).join('')).join('');
@@ -346,7 +346,7 @@
 
     function cardsBox(path, val, opt) {
       return `<div class="cards-in"><div class="row">
-          <input class="in" data-path="${path}" data-kind="${opt.tiles ? 'tiles' : 'cards'}" data-n="${opt.n || ''}" data-jk="${opt.jokers ? 1 : ''}" value="${esc(val || '')}" placeholder="${opt.tiles ? '如 2 8 / 9 白' : '如 ♥8 ♣K 8h'}" autocomplete="off" spellcheck="false">
+          <input class="in" data-path="${path}" data-kind="${opt.tiles ? 'tiles' : 'cards'}" data-tk="${opt.tk || ''}" data-n="${opt.n || ''}" data-jk="${opt.jokers ? 1 : ''}" value="${esc(val || '')}" placeholder="${opt.tk === 'pj' ? '如 天 杂九 / 6-6 4-5' : opt.tiles ? '如 2 8 / 9 白' : '如 ♥8 ♣K 8h'}" autocomplete="off" spellcheck="false">
           ${opt.tiles ? '' : `<button type="button" class="pick" data-pick="${path}">选</button>`}
         </div><div class="chips" data-chips="${path}"></div></div>`;
     }
@@ -358,7 +358,8 @@
       cur.inputs.forEach(f => {
         if (f.type === 'num') html += `<div class="f"><label>${esc(f.label)}${f.hint ? `<span class="h">${esc(f.hint)}</span>` : ''}</label><input class="in num" data-path="${f.key}" value="${esc(v[f.key])}" inputmode="decimal"></div>`;
         else if (f.type === 'select') html += `<div class="f" style="min-width:${f.options.some(o => (o[1] || o).length > 12) ? 360 : 120}px"><label>${esc(f.label)}</label><select class="in" data-path="${f.key}">${optHtml(f.options, v[f.key])}</select></div>`;
-        else if (f.type === 'cardsField') html += `<div class="f"><label>${esc(f.label)}</label>${cardsBox(f.key, v[f.key], { n: f.n, jokers: f.jokers })}</div>`;
+        else if (f.type === 'cardsField') html += `<div class="f"><label>${esc(f.label)}</label>${cardsBox(f.key, v[f.key], { n: f.n, jokers: f.jokers, tiles: f.tiles, tk: f.tk })}</div>`;
+        else if (f.type === 'text') html += `<div class="f"><label>${esc(f.label)}${f.hint ? `<span class="h">${esc(f.hint)}</span>` : ''}</label><input class="in" data-path="${f.key}" value="${esc(v[f.key])}" placeholder="${esc(f.hint || '')}" style="width:200px" autocomplete="off" spellcheck="false"></div>`;
         else tail.push(f);
       });
       html += '</div>';
@@ -378,7 +379,7 @@
             const p = `${f.key}.${i}.${c.key}`;
             let cell;
             if (c.type === 'cards') cell = cardsBox(p, r[c.key], { n: f.cardN, jokers: f.jokers });
-            else if (c.type === 'tiles') cell = cardsBox(p, r[c.key], { tiles: true, n: 2 });
+            else if (c.type === 'tiles') cell = cardsBox(p, r[c.key], { tiles: true, n: 2, tk: c.tk });
             else if (c.type === 'select') cell = `<select class="in" data-path="${p}" style="width:${c.w || 70}px">${optHtml(c.options, r[c.key])}</select>`;
             else cell = `<input class="in${c.type === 'num' ? ' num' : ''}" data-path="${p}" value="${esc(r[c.key] ?? '')}" style="width:${c.w || 82}px"${c.hint ? ` title="${esc(c.hint)}" placeholder="${c.key === 'bal' ? '选填' : ''}"` : ''}>`;
             return `<td class="${c.slip ? 'slip' : ''}">${cell}</td>`;
@@ -458,9 +459,15 @@
         const input = document.querySelector(`input[data-path="${CSS.escape(p)}"]`);
         const val = getPath(p) || '';
         if (!String(val).trim()) { box.innerHTML = ''; input && input.classList.remove('err'); return; }
+        if (input.dataset.kind === 'tiles' && input.dataset.tk === 'pj') {
+          const r = B.parsePJ(val);
+          box.innerHTML = r.tiles.map(t => `<span class="pc">${esc(B.pjTxt(t))}</span>`).join('') + (r.error ? `<span class="msg">${esc(r.error)}</span>` : r.tiles.length === 2 ? `<span class="ty">${B.paijiu(r.tiles).name}</span>` : '');
+          input.classList.toggle('err', !!r.error); return;
+        }
         if (input.dataset.kind === 'tiles') {
           const r = B.parseTiles(val, 2);
-          box.innerHTML = r.tiles.map(t => `<span class="pc">${B.tileTxt(t)}</span>`).join('') + (r.error ? `<span class="msg">${esc(r.error)}</span>` : r.tiles.length === 2 ? `<span class="ty">${B.erba(r.tiles).name}</span>` : '');
+          const ev = input.dataset.tk === 'tz' ? B.tuitong : B.erba;
+          box.innerHTML = r.tiles.map(t => `<span class="pc">${B.tileTxt(t)}</span>`).join('') + (r.error ? `<span class="msg">${esc(r.error)}</span>` : r.tiles.length === 2 ? `<span class="ty">${ev(r.tiles).name}</span>` : '');
           input.classList.toggle('err', !!r.error); return;
         }
         const n = +input.dataset.n || 0;
