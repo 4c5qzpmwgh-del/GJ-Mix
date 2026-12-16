@@ -542,11 +542,11 @@ window.SS_GAMES = {
         },
         {
           "name": "雷神之锤",
-          "en": "",
-          "id": "",
+          "en": "Thor's Hammer",
+          "id": "1138",
           "code": "",
           "lang": "",
-          "cur": ""
+          "cur": "CNY、BRL"
         }
       ]
     },
