@@ -539,6 +539,14 @@ window.SS_GAMES = {
           "code": "",
           "lang": "",
           "cur": ""
+        },
+        {
+          "name": "雷神之锤",
+          "en": "",
+          "id": "",
+          "code": "",
+          "lang": "",
+          "cur": ""
         }
       ]
     },
