@@ -545,7 +545,7 @@ window.SS_GAMES = {
           "en": "Thor's Hammer",
           "id": "1138",
           "code": "",
-          "lang": "",
+          "lang": "简中、英、葡、西",
           "cur": "CNY、BRL"
         }
       ]
