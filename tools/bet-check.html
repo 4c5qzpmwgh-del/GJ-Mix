@@ -168,6 +168,8 @@
     .mj legend { font-family: var(--f-mono); font-size: 11px; font-weight: 700; padding: 0 4px; color: var(--c-accent-2); }
     .mj label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin: 2px 10px 2px 0; cursor: pointer; }
     .mj label.ex { color: var(--c-faint); text-decoration: line-through; }
+    .mj label.ocrf { background: #FBE3D3; outline: 1px solid var(--c-accent); }
+    .mj .mjn { width: 34px; padding: 1px 4px; font-size: 12px; margin-left: 2px; height: 22px; }
 
     .slipbox { background: #F4EEE6; border-top: 2px solid var(--c-accent); }
 
@@ -434,7 +436,7 @@
       const excl = new Set();
       fansRule.forEach(r => r.table.rows.forEach(([n, , x]) => { if (picked.has(n) && x !== '—') x.split('、').forEach(e => excl.add(e)); }));
       box.innerHTML = fansRule.map(r => `<fieldset><legend>${esc(r.t)}</legend>${r.table.rows.map(([n]) =>
-        `<label class="${excl.has(n) && picked.has(n) ? 'ex' : ''}" title="${esc(r.table.rows.find(x => x[0] === n)[1])}"><input type="checkbox" data-mj="${esc(n)}"${picked.has(n) ? ' checked' : ''}>${esc(n)}</label>`).join('')}</fieldset>`).join('');
+        `<label class="${excl.has(n) && picked.has(n) ? 'ex' : ''}${ocrFilled.has('fans.' + n) ? ' ocrf' : ''}" title="${esc(r.table.rows.find(x => x[0] === n)[1])}"><input type="checkbox" data-mj="${esc(n)}"${picked.has(n) ? ' checked' : ''}>${esc(n)}${picked.has(n) ? `<span class="dim">×</span><input class="in num mjn" data-mjn="${esc(n)}" value="${esc((v.fanN || {})[n] || 1)}" title="次数（例：季花 2 张填 2）" inputmode="numeric">` : ''}</label>`).join('')}</fieldset>`).join('');
     }
 
     function setPath(path, val) {
@@ -445,6 +447,7 @@
     function getPath(path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), state[cur.id]); }
 
     $('form').addEventListener('input', e => {
+      if (e.target.dataset.mjn) { const v = state[cur.id]; v.fanN = v.fanN || {}; v.fanN[e.target.dataset.mjn] = e.target.value; e.target.closest('label').classList.remove('ocrf'); scheduleCompute(); return; }
       const p = e.target.dataset.path; if (!p) return;
       setPath(p, e.target.value);
       e.target.classList.remove('ocrf'); ocrFilled.delete(p);
@@ -593,6 +596,61 @@
         box.innerHTML = `<div class="st" style="color:var(--c-bad,#B3261E)">辨识失败：${esc(err.message || err)}</div><div class="dim">请确认网络可以载入本站档案后再试一次。</div>`;
       } finally { btn.disabled = false; }
     });
+    // 二人麻将：牌型栏「混一色(6)、花牌(3)…」→ 勾选番型；玩家投注信息 → 带入、番数
+    function parseFans(text) {
+      const F = window.BC_MJ_FAN || {}, NAMES = window.BC_MJ_NAMES || [];
+      const raw = String(text || '').split(/[、，,;；]/).map(x => x.trim()).filter(Boolean);
+      const segs = [];
+      raw.forEach(t => { const zh = /[\u4e00-\u9fa5]/.test(t), p = segs[segs.length - 1]; if (!zh && p && !/[(（]/.test(p)) segs[segs.length - 1] = p + t; else if (zh) segs.push(t); });
+      const cands = [];
+      segs.forEach((t, si) => {
+        const name = (t.match(/[\u4e00-\u9fa5]/g) || []).join(''); const m = t.match(/[(（\[{]\s*(\d{1,2})/); const num = m ? +m[1] : null;
+        NAMES.forEach(N => {
+          const pool = N.split(''); let c = 0; name.split('').forEach(ch => { const k = pool.indexOf(ch); if (k >= 0) { c++; pool.splice(k, 1); } });
+          if (!c) return;
+          let sc = 2 * c / (name.length + N.length);
+          if (N === '花牌') sc += num ? 0.1 : 0; else if (num != null) sc += num === F[N] ? 0.3 : num % F[N] === 0 && num / F[N] <= 4 ? 0.15 : -0.2;
+          cands.push({ si, N, sc, num, t });
+        });
+      });
+      cands.sort((a, b) => b.sc - a.sc);
+      const usedS = new Set(), usedN = new Set(), out = [];
+      cands.forEach(c => { if (c.sc < 0.6 || usedS.has(c.si) || usedN.has(c.N)) return; usedS.add(c.si); usedN.add(c.N); out.push(c); });
+      out.sort((a, b) => a.si - b.si);
+      return out.map(c => ({ name: c.N, raw: c.t, count: c.N === '花牌' ? c.num : (c.num && c.num % F[c.N] === 0 && c.num / F[c.N] <= 4 ? c.num / F[c.N] : 1) }));
+    }
+    function mjApply(res, v, set, notes) {
+      let n = 0;
+      const F = window.BC_MJ_FAN || {};
+      const fans = parseFans(res.mjFanText);
+      if (fans.length) {
+        v.fans = []; v.fanN = {};
+        fans.forEach(f => {
+          if (f.name === '花牌') { if (f.count) set('flowers', f.count); return; }
+          v.fans.push(f.name); if (f.count > 1) v.fanN[f.name] = String(f.count); ocrFilled.add('fans.' + f.name); n++;
+        });
+        notes.push('辨识到胡牌番型：' + fans.map(f => f.name === '花牌' ? `花牌 ${f.count ?? '?'} 张` : f.count > 1 ? `${f.name} ×${f.count}` : f.name).join('、'));
+      }
+      // 玩家投注信息：…携带、(胜败)、番数、投注、有效下注、派彩、抽水、盈亏
+      const rows = (res.numRows || []).map(r => { const k = r.nums.length; const g = i => parseFloat(r.nums[k - 6 + i]); return { carry: parseFloat(r.nums[k - 7]), fan: g(0), bet: g(1), valid: g(2), payout: g(3), rake: g(4), pnl: g(5), win: r.win || (!r.lose && g(5) > 0) }; });
+      const W = rows.find(r => r.win), L = rows.find(r => !r.win);
+      if (W) {
+        set('slip.fan', W.fan);
+        if (!isNaN(W.carry)) set('winBal', W.carry);
+        if (L && !isNaN(L.carry)) set('loseBal', L.carry);
+        notes.push(`玩家投注信息：赢家番数 ${W.fan}、携带 ${W.carry}${L ? `；输家携带 ${L.carry}` : ''}`);
+        // 底注：没有大厅资料时，用 投注 ÷ 番数 推算（投注没被带入封顶时才准）
+        const cap = Math.min(...[W.carry, L && L.carry].filter(x => x > 0));
+        if (!String(v.base || '').trim() && W.fan > 0 && W.bet > 0 && !(W.bet >= Math.floor(cap * 100) / 100 - 0.01)) {
+          const b = Math.round(W.bet / W.fan * 100) / 100; set('base', b);
+          for (let k = notes.length - 1; k >= 0; k--) if (/没有对应的底注资料/.test(notes[k])) notes.splice(k, 1);
+          notes.push(`底注由注单推算：投注 ${W.bet} ÷ ${W.fan} 番 = ${b}（请对照大厅底注确认）`);
+        }
+        let sum = (v.fans || []).reduce((s, f) => s + (F[f] || 0) * Math.max(1, parseInt((v.fanN || {})[f], 10) || 1), 0) + (parseFloat(v.flowers) || 0);
+        if (fans.length && sum !== W.fan) notes.push(`⚠ 辨识到的番型合计 ${sum} 番，注单是 ${W.fan} 番，可能有番型没认到，请对照截图补勾（不计番的会自动排除）`);
+      }
+      return n;
+    }
     function codeMatch(g, code) {
       if (!g.code || !code) return false;
       const re = new RegExp('^' + g.code.split('*').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
@@ -600,8 +658,8 @@
     }
     function ocrApply(res) {
       const notes = [];
-      const hit = res.info.game && GAMES.find(g => codeMatch(g, res.info.game));
-      if (hit && hit.id !== cur.id) { pick(hit.id); notes.push(`依注单的游戏代码 ${res.info.game} 切换到「${hit.name}」`); }
+      const hit = res.info.game && (GAMES.find(g => codeMatch(g, res.info.game)) || GAMES.find(g => g.name === res.info.game.replace(/\s/g, '')));
+      if (hit && hit.id !== cur.id) { pick(hit.id); notes.push(`依注单的游戏${/[\u4e00-\u9fa5]/.test(res.info.game) ? '名称' : '代码'} ${res.info.game} 切换到「${hit.name}」`); }
       const v = state[cur.id]; ocrFilled = new Set(); let n = 0, cardsN = 0; const cardsLow = [];
       const set = (path, val) => { if (val == null || val === '') return; setPath(path, String(val)); ocrFilled.add(path); n++; };
       if (res.info.room) {
@@ -641,11 +699,12 @@
         slipF.fields.forEach(f => { if (res.info.totals[f.key] != null) set('slip.' + f.key, res.info.totals[f.key]); });
         notes.push('注单合计（总投注 / 总派彩 / 总抽水 / 总盈亏）已填入');
       }
+      if (cur.id === 'mj2') n += mjApply(res, v, set, notes);
       renderForm(); compute();
       ocrFilled.forEach(p => { const el = document.querySelector(`[data-path="${CSS.escape(p)}"]`); el && el.classList.add('ocrf'); });
       const raw = res.lines.map(l => `[图${l.img + 1}] ` + l.cells.map(c => c.t).join('  ')).join('\n');
       $('ocrBox').innerHTML = `<div class="st">${n ? `✓ 已自动填入 ${n} 个栏位（橘色底）` : '没有找到可填入的栏位'}</div>
-        <ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}${n ? (cardsN ? '<li>辨识结果请对照截图快速看一眼（橘色底为自动填入）</li>' : '<li>没有辨识到牌面，请对照截图在「牌」栏输入或点「选」；填入的数字也请快速看一眼</li>') : '<li>这个游戏的注单版面可能不同，可参考下方辨识原文手动输入</li>'}</ul>
+        <ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}${n ? (cardsN || !cur.inputs.some(f => f.type === 'seats' && f.cols.some(c => c.key === 'hand' && c.type === 'cards')) ? '<li>辨识结果请对照截图快速看一眼（橘色底为自动填入）</li>' : '<li>没有辨识到牌面，请对照截图在「牌」栏输入或点「选」；填入的数字也请快速看一眼</li>') : '<li>这个游戏的注单版面可能不同，可参考下方辨识原文手动输入</li>'}</ul>
         <details><summary>查看辨识原文</summary><pre>${esc(raw)}</pre></details>`;
       $('ocrBox').hidden = false;
       if (n) $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });

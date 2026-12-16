@@ -330,6 +330,8 @@
     [2, [['箭刻', ''], ['门前清', ''], ['平胡', ''], ['四归一', ''], ['双暗刻', ''], ['暗杠', ''], ['断幺', ''], ['听牌', '']]],
     [1, [['一般高', ''], ['连六', ''], ['老少副', ''], ['幺九刻', ''], ['明杠', ''], ['边张', ''], ['坎张', ''], ['单钓将', ''], ['自摸', ''], ['二五八将', ''], ['季花', ''], ['幺九头', ''], ['梅兰竹菊', '']]],
   ];
+  global.BC_MJ_NAMES = [...MJ.flatMap(([, l]) => l.map(x => x[0])), '花牌']; // 给截图辨识用
+  global.BC_MJ_FAN = Object.fromEntries(MJ.flatMap(([f, l]) => l.map(x => [x[0], f])));
   const MJ_DESC = {
     '大四喜': '4 副风刻（杠）+ 将', '大三元': '中、发、白 3 副刻子或杠', '九连宝灯': '同花色 1112345678999 + 任一张', '四杠': '4 副杠，明暗均可', '连七对': '同花色序数相连的 7 个对子', '八仙过海': '手里有全部 8 张花牌',
     '小四喜': '3 副风刻（杠）+ 风牌将', '小三元': '2 副箭刻 + 箭牌将', '字一色': '全由字牌刻子（杠）、将组成', '一色双龙会': '同花色两个老少副，5 为将', '四暗刻': '4 个暗刻（暗杠）',
@@ -357,11 +359,12 @@
       { type: 'num', key: 'winBal', label: '赢家带入', hint: '选填' },
       { type: 'num', key: 'loseBal', label: '输家带入', hint: '选填' },
       { type: 'mj', key: 'fans' },
-      { type: 'slip', fields: [{ key: 'fan', label: '番数' }, { key: 'win', label: '赢家派彩/赢额' }, { key: 'rake', label: '抽水' }, { key: 'pnl', label: '赢家盈亏' }] },
+      { type: 'slip', fields: [{ key: 'fan', label: '番数' }, { key: 'stake', label: '投注（赢额）' }, { key: 'payout', label: '赢家派彩' }, { key: 'rake', label: '抽水' }, { key: 'pnl', label: '赢家盈亏' }] },
     ],
     compute(v) {
       const out = { cols: [], rows: [], steps: [], warns: [], totals: null };
       const picked = new Set(v.fans || []);
+      const cnt = n => Math.max(1, parseInt((v.fanN || {})[n], 10) || 1); // 同一番型可计多次（如季花 2 张）
       const excl = new Map();
       MJ.forEach(([f, list]) => list.forEach(([n, x]) => { if (picked.has(n) && x) x.split(',').forEach(e => { if (!excl.has(e)) excl.set(e, n); }); }));
       let total = 0;
@@ -369,7 +372,7 @@
       MJ.forEach(([f, list]) => list.forEach(([n]) => {
         if (!picked.has(n)) return;
         if (excl.has(n)) out.steps.push(`<s>${n} ${f} 番</s>　<span class="warn-t">不计番（被「${excl.get(n)}」包含）</span>`);
-        else { total += f; out.steps.push(`${n}：${f} 番`); }
+        else { const c = cnt(n); total += f * c; out.steps.push(c > 1 ? `${n}：${f} 番 × ${c} = ${f * c} 番` : `${n}：${f} 番`); }
       }));
       const fl = num(v.flowers) || 0;
       if (fl && !excl.has('花牌')) { total += fl; out.steps.push(`花牌 ${fl} 张：${fl} 番`); }
@@ -382,12 +385,12 @@
       const caps = [num(v.winBal), num(v.loseBal)].filter(x => x > 0);
       if (caps.length && win > Math.min(...caps)) { win = Math.min(...caps); out.steps.push(`以小博大：带入上限 ${fx(win)}，赢额封顶为 ${fx(win)}`); }
       const rk = win * 0.05;
-      out.steps.push(`抽水 = ${fx(win)} × 5% = ${fx(rk)}；赢家盈亏 = ${fmt(win - rk)}；输家盈亏 = ${fmt(-win)}`);
-      out.totals = { fan: total, win, rake: rk, pnl: win - rk };
+      out.steps.push(`抽水 = ${fx(win)} × 5% = ${fx(rk)}；赢家派彩 = ${fx(win)} × 2 − ${fx(rk)} = ${fx(win * 2 - rk)}（含返还投注）；赢家盈亏 = ${fmt(win - rk)}；输家盈亏 = ${fmt(-win)}`);
+      out.totals = { fan: total, stake: win, payout: win * 2 - rk, rake: rk, pnl: win - rk };
       out.cols = [{ key: 'k', label: '项目' }, { key: 'v', label: '数值' }];
       out.rows = [
-        { cells: { k: '番数', v: total } }, { cells: { k: '赢额（底注×番数）', v: fmt(win) } },
-        { cells: { k: '抽水 5%', v: fmt(rk) } }, { cells: { k: '赢家盈亏', v: fmt(win - rk) } }, { cells: { k: '输家盈亏', v: fmt(-win) } },
+        { cells: { k: '番数', v: total } }, { cells: { k: '赢额 / 投注（底注×番数）', v: fmt(win) } },
+        { cells: { k: '抽水 5%', v: fmt(rk) } }, { cells: { k: '赢家派彩（含返还）', v: fmt(win * 2 - rk) } }, { cells: { k: '赢家盈亏', v: fmt(win - rk) } }, { cells: { k: '输家盈亏', v: fmt(-win) } },
       ];
       return out;
     },

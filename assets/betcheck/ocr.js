@@ -76,6 +76,32 @@
     for (let x = 0; x < w; x++) { let s = -1; for (let y = 0; y <= h; y++) { const ink = y < h && L[y * w + x] < 225; if (ink && s < 0) s = y; if (!ink && s >= 0) { if (y - s >= 50) kill.push([x, s, y, 1]); s = -1; } } }
     kill.forEach(([a, s, e, v]) => { for (let k = s; k < e; k++) L[v ? k * w + a : a * w + k] = 255; });
   }
+  // 擦掉比文字大很多的图块（麻将牌、扑克牌、图示），避免被当成字
+  function eraseBlobs(L, w, h) {
+    const m = new Uint8Array(w * h); for (let i = 0; i < L.length; i++) m[i] = L[i] < 200 ? 1 : 0;
+    const lab = new Int32Array(w * h).fill(-1), comps = [], st = [];
+    for (let s0 = 0; s0 < w * h; s0++) {
+      if (!m[s0] || lab[s0] >= 0) continue;
+      const id = comps.length; let x0 = w, y0 = h, x1 = -1, y1 = -1; lab[s0] = id; st.push(s0);
+      while (st.length) {
+        const p = st.pop(), x = p % w, y = (p - x) / w;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const q = yy * w + xx; if (m[q] && lab[q] < 0) { lab[q] = id; st.push(q); }
+        }
+      }
+      comps.push({ x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+    }
+    const hs = comps.filter(c => c.h >= 6 && c.h < 60 && c.w < 60).map(c => c.h).sort((a, b) => a - b);
+    if (hs.length < 20) return;
+    const med = hs[Math.floor(hs.length * 0.6)];
+    comps.forEach(c => {
+      if (c.h < med * 2.1 || c.w < med * 1.2) return;           // 文字大小的不动
+      if (c.w > w * 0.45 || c.h > h * 0.6 || c.h > med * 7) return; // 表格线、整条底色不动
+      for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) L[y * w + x] = 255;
+    });
+  }
   function applyL(c, L) {
     const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height); const a = d.data;
     for (let i = 0, j = 0; i < a.length; i += 4, j++) a[i] = a[i + 1] = a[i + 2] = L[j];
@@ -232,8 +258,9 @@
       // 扑克牌图片（在牌栏里）
       const imgCards = masked && global.BC_CARDS ? readCardsIn(rgba, W, H, masked[0]) : null;
       cleanGrid(L, W, H);
+      eraseBlobs(L, W, H);
       applyL(c, L);
-      const scale = 2;
+      const scale = W < 1500 ? 3 : 2; // 解析度低的截图放大多一点
       const big = document.createElement('canvas'); big.width = W * scale; big.height = H * scale;
       const bg = big.getContext('2d'); bg.imageSmoothingQuality = 'high'; bg.drawImage(c, 0, 0, big.width, big.height);
       const r = await w.recognize(big, {}, { blocks: true });
@@ -249,6 +276,37 @@
       groups.forEach(g => { const cells = cellsOf(g.w, 12); if (cells.length) imgLines.push({ y: g.y, cells, img: i }); });
       res.lines.push(...imgLines);
       const idLines = [];
+      // 麻将「牌型」栏：番型(番数) 字很小，单独切出来放大再辨识一次
+      const fanCells = [];
+      imgLines.forEach(ln => ln.cells.forEach(cl => { if (/[(（][\dIlTD|]{1,2}[)）]?|\d[)）]/.test(cl.t) && /[\u4e00-\u9fa5]/.test(ln.cells.map(x => x.t).join(''))) fanCells.push({ ...cl, y: ln.y }); }));
+      if (fanCells.length) {
+        const fx0 = Math.max(0, Math.min(...fanCells.map(f => f.x0)) - 10), fx1 = W;
+        const ys = [...new Set(fanCells.map(f => Math.round(f.y)))].sort((p, q) => p - q);
+        const lineYs = []; ys.forEach(y => { if (!lineYs.length || y - lineYs[lineYs.length - 1] > 8) lineYs.push(y); });
+        // 番型太多会折行：紧接在下面、同一栏位的行也一起辨识
+        for (let more = true; more;) {
+          more = false; const last = lineYs[lineYs.length - 1];
+          const nx = imgLines.find(l => l.y - last > 8 && l.y - last < 30 && l.cells.some(cl => cl.x0 >= fx0 - 5));
+          if (nx) { lineYs.push(Math.round(nx.y)); more = true; }
+        }
+        const names = global.BC_MJ_NAMES || [];
+        const wl = [...new Set(names.join('') + '0123456789()、')].join('');
+        await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: wl });
+        let txt = '';
+        for (const ly of lineYs) {
+          const fy0 = Math.max(0, ly - 11), fy1 = Math.min(H, ly + 11);
+          const k = 4, cc = document.createElement('canvas'); cc.width = (fx1 - fx0) * k + 40; cc.height = (fy1 - fy0) * k + 40;
+          const cg = cc.getContext('2d'); cg.fillStyle = '#fff'; cg.fillRect(0, 0, cc.width, cc.height); cg.imageSmoothingQuality = 'high';
+          cg.drawImage(img, fx0, fy0, fx1 - fx0, fy1 - fy0, 20, 20, (fx1 - fx0) * k, (fy1 - fy0) * k); // 用原图（灰字较清楚）
+          const id = cg.getImageData(0, 0, cc.width, cc.height), a = id.data;
+          for (let q = 0; q < a.length; q += 4) { const v = 0.299 * a[q] + 0.587 * a[q + 1] + 0.114 * a[q + 2]; const o = v > 215 ? 255 : v; a[q] = a[q + 1] = a[q + 2] = o; }
+          cg.putImageData(id, 0, 0);
+          const r2 = await w.recognize(cc);
+          txt += r2.data.text.replace(/\s+/g, '') + '、';
+        }
+        await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+        res.mjFanText = (res.mjFanText || '') + txt;
+      }
 
       for (const ln of imgLines) {
         const txt = ln.cells.map(c => c.t).join(' ');
@@ -271,6 +329,13 @@
         if (/^房间$/.test(ln.cells[0].t) && ln.cells.slice(1).every(c => NUM_RE.test(c.t)) && ln.cells.length >= 4) {
           const n = ln.cells.slice(1).map(c => toNum(c.t));
           res.info.totals = { stake: n[0], payout: n[1], rake: n[2], pnl: n[3] };
+        }
+        // 纯数字列（如麻将「玩家投注信息」：座位、携带、胜败、番数、投注、有效、派彩、抽水、盈亏）
+        {
+          const nums = ln.cells.map(c => c.t.replace(/,(?=\.)|,(?=\d{0,2}$)/g, '').replace(/,/g, '')).filter(t => NUM_RE.test(t));
+          if (nums.length >= 6 && !/^房间$/.test(ln.cells[0].t) && !ln.cells.some(c => /^\d{5,}$/.test(c.t))) {
+            (res.numRows = res.numRows || []).push({ nums, win: ln.cells.some(c => /胜/.test(c.t)), lose: ln.cells.some(c => /败/.test(c.t)), img: i, y: ln.y });
+          }
         }
         // 资料列：以 ID（5 位以上数字，在最左侧）开头
         const first = ln.cells[0];
