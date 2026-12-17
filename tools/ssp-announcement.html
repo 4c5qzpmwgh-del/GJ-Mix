@@ -6,6 +6,9 @@
     <title>SSP 公告生成 · GJ 运营工具台</title>
     <link rel="stylesheet" href="../assets/tailwind.css">
     <link rel="stylesheet" href="../assets/theme.css">
+    <script src="../assets/vendor/opencc/t2cn.js"></script>
+    <script src="../assets/gj-match.js"></script>
+    <script src="../assets/data/ss-games.js"></script>
     <style>
         .card { background: var(--c-surface); border-radius: var(--r-lg); border-color: var(--c-line-2) !important; border-top: 3px solid var(--c-ink) !important; }
         .sec-label { display:flex; align-items:center; gap:8px; font-size: 14px; font-weight: 800; color: var(--c-ink); margin-bottom: 10px; }
@@ -35,6 +38,20 @@
         .mode-btn .k { font-family: var(--f-mono); font-size: 10px; opacity: .6; margin-right: 6px; }
         #output { font-family: var(--f-mono); }
         input:disabled { background-color: var(--c-bg); cursor: not-allowed; opacity: 0.7; }
+        /* 繁简转换提示、批量搜索、游戏搜索 */
+        .t2s-hint { font-size: 11px; color: var(--c-muted); margin-top: 4px; min-height: 14px; }
+        .gj-btn { font-size: 12px; font-weight: 700; padding: 5px 12px; border: 1px solid var(--c-ink); background: var(--c-ink); color: var(--c-surface); cursor: pointer; }
+        .gj-btn.ghost { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-line-2); }
+        .batch-result { margin-top: 8px; font-size: 12px; line-height: 1.7; }
+        .batch-result .bg { padding: 8px 10px; border: 1px solid var(--c-line-2); background: var(--c-surface); margin-top: 6px; }
+        .batch-result .ok b { color: #1f7a3a; } .batch-result .near b { color: #b26a00; } .batch-result .miss b { color: #b42318; }
+        .batch-result .chip { display: inline-block; margin: 2px 6px 2px 0; padding: 1px 6px; border: 1px solid var(--c-line-2); background: var(--c-surface-2); }
+        .batch-result .chip i, .gj-sugg i { font-style: normal; font-size: 11px; color: var(--c-muted); margin-left: 4px; }
+        .batch-result button.chip { cursor: pointer; font: inherit; } .batch-result button.chip:hover { border-color: var(--c-ink); }
+        .batch-result .src { color: var(--c-muted); }
+        .gj-sugg { border: 1px solid var(--c-line-2); border-top: 0; background: var(--c-surface); max-height: 240px; overflow: auto; }
+        .gj-sugg button { display: block; width: 100%; text-align: left; padding: 6px 10px; font-size: 13px; border: 0; border-bottom: 1px solid var(--c-line); background: transparent; cursor: pointer; }
+        .gj-sugg button:hover { background: var(--c-surface-2); }
     </style>
 </head>
 <body class="px-4 py-6 md:px-6 md:py-7">
@@ -120,13 +137,19 @@
                         <span class="t-eyebrow">DSG 游戏资讯 · 手动填写</span>
                         <div>
                             <label class="block text-[11px] text-slate-500 mb-1">新增游戏名称</label>
-                            <input type="text" id="dsgGameName" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white outline-none focus:border-slate-900" placeholder="请输入游戏名称 (例如: 财神到)" value="">
+                            <input type="text" id="dsgGameName" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white outline-none focus:border-slate-900" placeholder="请输入游戏名称 (例如: 财神到)，贴繁体会自动转简体" value="">
+                            <div class="t2s-hint" id="dsgGameNameHint"></div>
                         </div>
                     </div>
 
                     <!-- 【SSP 游戏资讯手动填写】 -->
                     <div id="newGameSection" class="hidden p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
-                        <span class="t-eyebrow">SSP 游戏资讯 · 手动填写</span>
+                        <span class="t-eyebrow">SSP 游戏资讯 · 搜索带入或手动填写</span>
+                        <div>
+                            <label class="block text-[11px] text-slate-500 mb-1">从 SS 游戏列表搜索（中英文皆可，可贴繁体），点选后自动带入下方栏位</label>
+                            <input type="text" id="sspSearch" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white outline-none focus:border-slate-900" placeholder="例：雷神之錘 / Thor" autocomplete="off">
+                            <div class="gj-sugg" id="sspSugg" hidden></div>
+                        </div>
                         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                             <div>
                                 <label class="block text-[11px] text-slate-500 mb-1">名称(简中)</label>
@@ -150,7 +173,17 @@
                     <!-- 维护游戏清單 (維護模式使用) -->
                     <div id="maintSection">
                         <label class="block text-xs font-bold text-slate-500 mb-1">维护游戏清單 (勾选上方类别自动带入或自行编辑)</label>
-                        <textarea id="gameList" rows="3" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm outline-none focus:border-slate-900" placeholder="请选择或输入维护游戏"></textarea>
+                        <textarea id="gameList" rows="3" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm outline-none focus:border-slate-900" placeholder="请选择或输入维护游戏（贴繁体会自动转简体）"></textarea>
+                        <div class="t2s-hint" id="gameListHint"></div>
+                        <div class="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                            <label class="block text-xs font-bold text-slate-500 mb-1">批量搜索（一行一个，可贴繁体、可带游戏代码，贴上自动查找）</label>
+                            <textarea id="batchInput" rows="4" spellcheck="false" class="w-full border border-slate-200 rounded-lg p-2.5 text-sm bg-white outline-none focus:border-slate-900" placeholder="例：&#10;WH10 愛麗絲大冒險&#10;A02 色碟"></textarea>
+                            <div class="flex gap-2 justify-end mt-2">
+                                <button type="button" class="gj-btn ghost" id="batchClearBtn">清空</button>
+                                <button type="button" class="gj-btn" id="batchRunBtn">批量查找并加入维护清单</button>
+                            </div>
+                            <div id="batchResult" class="batch-result"></div>
+                        </div>
                     </div>
 
                     <!-- 時間設置 -->
@@ -393,6 +426,79 @@ ${catLine}图标：如附件
         const now = new Date();
         el('startTimePicker').value = now.toISOString().slice(0, 16);
         el('endTimePicker').value = new Date(now.getTime() + 7200000).toISOString().slice(0, 16);
+
+        // ===== 繁体自动转简体 + 游戏搜索 =====
+        // 搜索范围：SS 游戏列表 + 本模板内建的游戏清单
+        const SSP_POOL = (() => {
+            const list = [], seen = new Set();
+            // 资料里偶有繁体（如 斗雞），一律转简体
+            const add = (g) => { g.name = GJ_MATCH.t2s(g.name); const k = GJ_MATCH.norm(g.name); if (!k || seen.has(k)) return; seen.add(k); list.push(g); };
+            ((window.SS_GAMES && SS_GAMES.sheets) || []).forEach(sh => sh.games.forEach(g => add({ name: g.name, en: g.en || '', id: g.id || '', cat: sh.name.replace(/_/g, '') })));
+            Object.entries(gameData).forEach(([cat, names]) => names.split(/[，、, ]+/).filter(Boolean).forEach(n => { if (!/^SSP/.test(n)) add({ name: n, en: '', id: '', cat: cleanCategoryName(cat) }); }));
+            return list;
+        })();
+        const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        // 贴上 / 改完的繁体内容转成简体
+        function autoT2s(id, hintId) {
+            const box = el(id);
+            const run = () => {
+                const v = box.value, s = GJ_MATCH.t2s(v);
+                if (s !== v) { box.value = s; if (hintId) el(hintId).textContent = '已自动将繁体转为简体'; generate(); }
+            };
+            box.addEventListener('paste', () => setTimeout(run, 30));
+            box.addEventListener('change', run);
+        }
+        autoT2s('gameList', 'gameListHint');
+        autoT2s('dsgGameName', 'dsgGameNameHint');
+        autoT2s('gameCn');
+
+        // 批量搜索 → 加入维护清单
+        function addToGameList(names) {
+            const cur = el('gameList').value.split(/[，、, \n\t]+/).filter(Boolean);
+            names.forEach(n => { if (!cur.includes(n)) cur.push(n); });
+            el('gameList').value = cur.join('、');
+            generate();
+        }
+        function runBatchSearch() {
+            const text = el('batchInput').value, box = el('batchResult');
+            if (!text.trim()) { box.innerHTML = ''; return; }
+            const res = GJ_MATCH.batch(text, SSP_POOL, g => g.name);
+            const ok = res.filter(r => r.exact.length), near = res.filter(r => !r.exact.length && r.near.length), miss = res.filter(r => !r.exact.length && !r.near.length);
+            addToGameList(ok.map(r => r.exact[0].name));
+            const src = r => r.name !== r.simp ? `<span class="src">（${esc(r.line)}）</span>` : '';
+            let html = `<div class="src">共 ${res.length} 款：有接入 ${ok.length}、相似 ${near.length}、未接入 ${miss.length}</div>`;
+            if (ok.length) html += `<div class="bg ok"><b>✓ 有接入 ${ok.length} 款（已加入维护清单）</b><br>${ok.map(r => `<span class="chip">【${esc(r.exact[0].name)}】<i>${esc(r.exact[0].cat)}</i></span>`).join('')}</div>`;
+            if (near.length) html += `<div class="bg near"><b>? 名称相似 ${near.length} 款（没有自动加入，点一下加入）</b>${near.map(r => `<div>${esc(r.simp)}${src(r)} → ${r.near.map(g => `<button type="button" class="chip" data-add="${esc(g.name)}">【${esc(g.name)}】<i>${esc(g.cat)}</i></button>`).join('')}</div>`).join('')}</div>`;
+            if (miss.length) html += `<div class="bg miss"><b>✗ 未接入 ${miss.length} 款</b><br>${miss.map(r => `<span class="chip">${esc(r.simp)}${r.code ? `<i>${esc(r.code)}</i>` : ''}</span>`).join('')}</div>`;
+            box.innerHTML = html;
+        }
+        el('batchRunBtn').addEventListener('click', runBatchSearch);
+        el('batchInput').addEventListener('paste', () => setTimeout(runBatchSearch, 60));
+        el('batchClearBtn').addEventListener('click', () => { el('batchInput').value = ''; el('batchResult').innerHTML = ''; });
+        el('batchResult').addEventListener('click', e => {
+            const b = e.target.closest('[data-add]'); if (!b) return;
+            addToGameList([b.dataset.add]); b.disabled = true; b.style.opacity = .5; b.insertAdjacentHTML('beforeend', ' ✓');
+        });
+
+        // SSP 新游戏：搜索 SS 游戏列表，点选带入
+        el('sspSearch').addEventListener('input', () => {
+            const raw = el('sspSearch').value.trim(), sugg = el('sspSugg');
+            if (!raw) { sugg.hidden = true; return; }
+            const kw = GJ_MATCH.norm(raw);
+            const hits = SSP_POOL.filter(g => GJ_MATCH.norm(g.name).includes(kw) || (g.en && GJ_MATCH.norm(g.en).includes(kw))).slice(0, 8);
+            const near = hits.length ? [] : GJ_MATCH.find(raw, SSP_POOL, g => g.name).near;
+            const all = hits.length ? hits : near;
+            sugg.innerHTML = (GJ_MATCH.hasTrad(raw) ? `<div class="t2s-hint" style="padding:4px 10px">已转简体搜索：${esc(GJ_MATCH.t2s(raw))}</div>` : '') +
+                (all.length ? all.map((g, i) => `<button type="button" data-i="${SSP_POOL.indexOf(g)}">${esc(g.name)}<i>${esc(g.en)}</i><i>${g.id ? 'ID ' + esc(g.id) : ''}</i><i>${esc(g.cat)}</i></button>`).join('') : '<div class="t2s-hint" style="padding:6px 10px">SS 游戏列表里找不到，请手动填写</div>');
+            sugg.hidden = false;
+        });
+        el('sspSugg').addEventListener('click', e => {
+            const b = e.target.closest('[data-i]'); if (!b) return;
+            const g = SSP_POOL[+b.dataset.i];
+            el('gameCn').value = g.name; el('gameEn').value = g.en; el('gameId').value = g.id; el('gameCategoryText').value = g.cat;
+            el('sspSearch').value = ''; el('sspSugg').hidden = true; generate();
+        });
 
         selectMode('maint');
     </script>

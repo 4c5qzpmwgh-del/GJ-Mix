@@ -6,6 +6,8 @@
   <title>DSG 公告系统 · GJ 运营工具台</title>
   <!-- 引入 SheetJS 支持前端解析供应商发来的维护公告 Excel 文件 -->
   <script src="../assets/vendor/xlsx.full.min.js"></script>
+  <script src="../assets/vendor/opencc/t2cn.js"></script>
+  <script src="../assets/gj-match.js"></script>
   <link rel="stylesheet" href="../assets/theme.css">
   <style>
     :root {
@@ -566,6 +568,17 @@
       margin-bottom: 5px;
     }
 
+    .batch-result { margin-top: 8px; font-size: 12px; line-height: 1.7; }
+    .batch-result .bg { padding: 8px 10px; border: 1px solid var(--c-line); background: #fff; margin-top: 6px; }
+    .batch-result .bg b { font-size: 12px; }
+    .batch-result .ok b { color: var(--c-ok); }
+    .batch-result .near b { color: var(--c-warn); }
+    .batch-result .miss b { color: var(--c-danger); }
+    .batch-result .chip { display: inline-block; margin: 2px 6px 2px 0; padding: 1px 6px; border: 1px solid var(--c-line); background: var(--c-bg, #f6f3ec); }
+    .batch-result .chip i { font-style: normal; font-size: 11px; color: var(--c-faint, #888); margin-left: 4px; }
+    .batch-result button.chip { cursor: pointer; font: inherit; }
+    .batch-result button.chip:hover { border-color: var(--primary); }
+    .batch-result .src { color: var(--c-faint, #888); }
     .form-control {
       width: 100%;
       padding: 8px 10px;
@@ -801,6 +814,18 @@
             />
             <button class="clear-search" id="clearSearchBtn" title="清空搜索">×</button>
           </div>
+          <div id="searchT2sHint" style="font-size:11px;color:var(--c-faint,#888);margin-top:4px;min-height:14px;"></div>
+        </div>
+
+        <!-- 条件4：批量搜索 -->
+        <div class="filter-group">
+          <span class="filter-label">4. 批量搜索（一行一个，可贴繁体、可带游戏代码，贴上自动查找并勾选）</span>
+          <textarea id="batchInput" class="form-control" rows="4" spellcheck="false" placeholder="例：&#10;WH40 皇家戲台&#10;WH10 愛麗絲大冒險&#10;WH62 肉蒲團"></textarea>
+          <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;">
+            <button type="button" class="btn btn-outline btn-sm" id="batchClearBtn">清空</button>
+            <button type="button" class="btn btn-primary btn-sm" id="batchRunBtn">批量查找并勾选</button>
+          </div>
+          <div id="batchResult" class="batch-result"></div>
         </div>
 
         <!-- 筛选结果工具栏 -->
@@ -1372,7 +1397,7 @@
 
     // 多条件过滤逻辑（支持同时筛选，也支持单独筛选）
     function getFilteredGames() {
-      const kw = searchKeyword.trim().toLowerCase();
+      const kw = GJ_MATCH.t2s(searchKeyword.trim()).toLowerCase(); // 繁体自动转简体
       return allGames.filter(game => {
         const matchPlatform = (selectedPlatform === 'ALL') || (game.platform === selectedPlatform);
         const matchCategory = (selectedCategory === 'ALL') || (game.category === selectedCategory);
@@ -1648,13 +1673,45 @@
     searchInput.addEventListener('input', (e) => {
       searchKeyword = e.target.value;
       clearSearchBtn.classList.toggle('visible', searchKeyword.length > 0);
+      const kw = searchKeyword.trim();
+      document.getElementById('searchT2sHint').textContent = kw && GJ_MATCH.hasTrad(kw) ? `已自动转为简体搜索：${GJ_MATCH.t2s(kw)}` : '';
       renderGameGrid();
+    });
+
+    // 批量搜索：一行一个游戏（可繁体、可带代码），完全相同的自动勾选
+    function runBatchSearch() {
+      const text = document.getElementById('batchInput').value;
+      const box = document.getElementById('batchResult');
+      if (!text.trim()) { box.innerHTML = ''; return; }
+      const res = GJ_MATCH.batch(text, allGames, g => g.name);
+      const ok = res.filter(r => r.exact.length), near = res.filter(r => !r.exact.length && r.near.length), miss = res.filter(r => !r.exact.length && !r.near.length);
+      ok.forEach(r => r.exact.forEach(g => selectedGameIds.add(g.id)));
+      if (ok.length && maintenanceScope === 'platform') setMaintenanceScope('game');
+      const src = r => r.name !== r.simp ? `<span class="src">（${escapeHtml(r.line)}）</span>` : '';
+      let html = `<div style="color:var(--c-faint,#888)">共 ${res.length} 款：有接入 ${ok.length}、相似 ${near.length}、未接入 ${miss.length}</div>`;
+      if (ok.length) html += `<div class="bg ok"><b>✓ 有接入 ${ok.length} 款（已自动勾选）</b><br>${ok.map(r => r.exact.map(g => `<span class="chip">【${escapeHtml(g.name)}】<i>${escapeHtml(g.platform)}</i></span>`).join('') + (r.exact.length > 1 ? '<span class="src">多个平台都有，请确认</span>' : '')).join('')}</div>`;
+      if (near.length) html += `<div class="bg near"><b>? 名称相似 ${near.length} 款（没有自动勾选，点一下加入）</b>${near.map(r => `<div>${escapeHtml(r.simp)}${src(r)} → ${r.near.map(g => `<button type="button" class="chip" data-add="${escapeHtml(g.id)}">【${escapeHtml(g.name)}】<i>${escapeHtml(g.platform)}</i></button>`).join('')}</div>`).join('')}</div>`;
+      if (miss.length) html += `<div class="bg miss"><b>✗ 未接入 ${miss.length} 款</b><br>${miss.map(r => `<span class="chip">${escapeHtml(r.simp)}${r.code ? `<i>${escapeHtml(r.code)}</i>` : ''}</span>`).join('')}</div>`;
+      box.innerHTML = html;
+      renderGameGrid();
+      updateSelectedUI();
+    }
+    document.getElementById('batchRunBtn').addEventListener('click', runBatchSearch);
+    document.getElementById('batchInput').addEventListener('paste', () => setTimeout(runBatchSearch, 60));
+    document.getElementById('batchClearBtn').addEventListener('click', () => { document.getElementById('batchInput').value = ''; document.getElementById('batchResult').innerHTML = ''; });
+    document.getElementById('batchResult').addEventListener('click', e => {
+      const b = e.target.closest('[data-add]'); if (!b) return;
+      selectedGameIds.add(b.dataset.add);
+      if (maintenanceScope === 'platform') setMaintenanceScope('game');
+      b.disabled = true; b.style.opacity = .5; b.insertAdjacentHTML('beforeend', ' ✓');
+      renderGameGrid(); updateSelectedUI();
     });
 
     clearSearchBtn.addEventListener('click', () => {
       searchKeyword = '';
       searchInput.value = '';
       clearSearchBtn.classList.remove('visible');
+      document.getElementById('searchT2sHint').textContent = '';
       renderGameGrid();
     });
 
@@ -1684,7 +1741,7 @@
 
     // 标准化名称以便精准比对（去除空格、全半角符号差异、转小写）
     function normalizeForMatch(str) {
-      return String(str)
+      return GJ_MATCH.t2s(String(str)) // 繁体自动转简体再比对
         .toLowerCase()
         .replace(/[\s\-_：:【】\[\]（）()·・'".,，。!！?？]/g, '');
     }
@@ -2251,6 +2308,7 @@
 
     // 多策略解析主入口
     function extractActivityInfoFromHtmlOrText(rawContent, sourceUrl) {
+      rawContent = GJ_MATCH.t2s(rawContent); // 游戏方给繁体内容时，自动转成简体
       let doc = null;
       let plainText = '';
 
