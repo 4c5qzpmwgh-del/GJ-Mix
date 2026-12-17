@@ -173,12 +173,14 @@
     per.forEach((bands, k) => {
       if (!bands.length) return;
       const first = bands[0], last = bands[bands.length - 1];
-      if (!first.id && k > 0) { const pb = per[k - 1]; if (pb.length && pb[pb.length - 1].id) first.id = pb[pb.length - 1].id; }
-      if (!last.id && k < per.length - 1) { const nb = per[k + 1]; if (nb.length && nb[0].id) last.id = nb[0].id; }
+      // 只有真的被截断（牌在图边被切到）才接到相邻截图的玩家，避免把下一位玩家的牌并进上一位
+      const cutTop = bd => bd.cards.some(c => c.card.cutT), cutBot = bd => bd.cards.some(c => c.card.cutB);
+      if (!first.id && k > 0) { const pb = per[k - 1]; const pl = pb[pb.length - 1]; if (pl && pl.id && (cutTop(first) || cutBot(pl))) first.id = pl.id; }
+      if (!last.id && k < per.length - 1) { const nb = per[k + 1]; const nf = nb[0]; if (nf && nf.id && (cutBot(last) || cutTop(nf))) last.id = nf.id; }
     });
     const byId = {};
     per.forEach((bands, k) => bands.forEach(bd => {
-      if (!bd.id) return;
+      if (!bd.id) { if (bd.cards.length >= 2 && !(res.cardOrphans = res.cardOrphans || []).includes(k + 1)) res.cardOrphans.push(k + 1); return; }
       bd.cards.forEach(c => {
         if (!c.rank || !c.suit) { (byId[bd.id] = byId[bd.id] || []).push({ ...c, img: k, yRel: bd.idY != null ? c.card.fy - bd.idY : null, bad: true }); return; }
         (byId[bd.id] = byId[bd.id] || []).push({ ...c, img: k, yRel: bd.idY != null ? c.card.fy - bd.idY : null });
@@ -339,6 +341,8 @@
         }
         // 资料列：以 ID（5 位以上数字，在最左侧）开头
         const first = ln.cells[0];
+        // ID 偶尔被认成 O / l / I / |，先换回数字
+        if (/^[\dOoIl|]{5,}$/.test(first.t) && /\d{3}/.test(first.t)) first.t = first.t.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
         if (!/^\d{5,}$/.test(first.t) || first.x0 > W * 0.12) continue;
         const row = { id: first.t, _img: i };
         // ① 以「身份」为锚点，依预设顺序
@@ -364,7 +368,7 @@
         // 栏位清理
         ['grab', 'bet', 's_stake', 'valid', 's_payout', 's_rake', 's_pnl'].forEach(k => {
           if (row[k] == null) return;
-          const t = String(row[k]).replace(/^\+/, '');
+          const t = String(row[k]).replace(/^\+/, '').replace(/^[了丁](?=\d)/, '');
           if (NUM_RE.test(t)) row[k] = t; else delete row[k];
         });
         if (row.role && !/^[闲庄]$/.test(row.role)) row.role = /庄/.test(row.role) ? '庄' : /闲/.test(row.role) ? '闲' : undefined;

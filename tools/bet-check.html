@@ -691,6 +691,7 @@
           const i = rows.findIndex(r => String(r.id || '').trim() === res.info.pid);
           if (i >= 0) { set(`${seatsF.key}.${i}.bal`, res.info.before); notes.push(`玩家 ${res.info.pid} 的「游戏前余额」${res.info.before} 填入带入`); }
         }
+        if (res.cardOrphans && res.cardOrphans.length) notes.push(`图 ${res.cardOrphans.join('、')} 有牌但没读到玩家 ID，这些牌没有填入，请手动补上（或截图时把 ID 一起截进去）`);
         if (cardsN) notes.push(`辨识到 ${cardsN} 张扑克牌，已填入「牌」栏` + (cardsLow.length ? `；其中 ${cardsLow.join('、')} 比较不确定，请对照截图` : ''));
         notes.unshift(`辨识到 ${res.rows.length} 位玩家：${res.rows.map(o => `${o.id}${o.role ? '（' + o.role + '）' : ''}`).join('、')}`);
       }
