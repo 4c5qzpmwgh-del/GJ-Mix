@@ -1,0 +1,48 @@
+// 平台设置：每个平台有自己的后台网址格式与账号格式，管理员可在「03 平台管理」页面新增或修改。
+//
+// 格式里可以用的变量：
+//   {site}     站点名称（例如 dsgnb90）
+//   {account}  推算出来的登录账号（只能用在网址格式里）
+//
+// 例：账号格式  zf349{site}                      → zf349dsgnb90
+//     网址格式  https://www.pg-bo.net/#/login?code={account}
+
+// 数据库第一次升级时自动建立的平台（沿用原本的 PG 规则）
+export const SEED_PLATFORMS = [
+  {
+    id: 'pg',
+    name: 'PG',
+    url_tpl: 'https://www.pg-bo.net/#/login?code={account}',
+    acc_tpl: 'zf349{site}',
+    note: 'dsgnb91 以后的站点账号不加 zf349 前缀',
+  },
+];
+
+// 无法用格式表达的特殊规则：返回账号即覆盖格式推算的结果，返回 null 则照格式推算
+const SPECIAL_ACCOUNT = {
+  pg: site => {
+    const m = site.match(/^dsgnb(\d+)$/);
+    return m && Number(m[1]) >= 91 ? site : null;
+  },
+};
+
+export function deriveSite(platform, site) {
+  const account = SPECIAL_ACCOUNT[platform.id]?.(site) ??
+    (platform.acc_tpl || '{site}').replaceAll('{site}', site);
+  const url = (platform.url_tpl || '')
+    .replaceAll('{account}', encodeURIComponent(account))
+    .replaceAll('{site}', encodeURIComponent(site));
+  return { account, url };
+}
+
+// 站点名称：去掉空白、转小写，只允许英数与 . _ -
+export function normalizeSite(raw) {
+  const s = String(raw ?? '').replace(/\s/g, '').toLowerCase();
+  return /^[a-z0-9._-]{1,64}$/.test(s) ? s : null;
+}
+
+// 平台代号：小写英数与 _ -，例如 pg、cq9、jdb
+export function normalizePlatform(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return /^[a-z0-9_-]{1,32}$/.test(s) ? s : null;
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gj-mix",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  // 整个仓库根目录就是网页；不要上传的文件列在 .assetsignore
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // 站点密码库的数据库（与原本的 site-vault Worker 共用同一个，资料直接沿用）
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "site-vault",
+      "database_id": "6564fc84-50b5-4bb5-bc15-27bbc4a4e484"
+    }
+  ],
+  // 每天清除过期的登录 session
+  "triggers": { "crons": ["17 4 * * *"] },
+  "observability": { "enabled": true }
+}

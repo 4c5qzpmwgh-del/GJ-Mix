@@ -9,13 +9,15 @@
 | 03 | SSP 公告生成 | `tools/ssp-announcement.html` | SSP_announcement |
 | 04 | 单一玩家排查 SOP | `tools/troubleshoot.html` | SSP_Troubleshoot |
 | 05 | SS 游戏列表 | `tools/ss-games.html` | SS遊戲列表_20261118.xlsx |
+| 06 | 注单核算 | `tools/bet-check.html` | — |
+| 07 | 站点密码库（需登录） | `tools/vault.html` + `worker/` | site-vault |
 
 ## 使用
 
-直接打开 `index.html`（或部署到 GitHub Pages / Cloudflare Pages）。
+部署在 Cloudflare Workers（见下方「部署」）。其他工具是纯静态页面，不需要登录；只有 07 站点密码库需要登录。
 
 - 顶部导航切换工具，网址会带 `#dsg` `#account` `#ssp` `#sop` `#games`，可以直接分享到指定工具
-- `Alt + 1~5` 快速切换
+- `Alt + 1~7` 快速切换
 - 切换工具时已填写的内容会保留（每个工具第一次打开时才载入）
 - 右上角「新分页打开」可单独打开当前工具
 - 每个 `tools/*.html` 也可以独立打开使用
@@ -25,6 +27,10 @@
 ```
 index.html               外壳：导航 + GMT+8 时钟 + 工具区
 tools/                   四个工具（逻辑与原版一致，只换了样式）
+assets/vault/            站点密码库前端（app.js / vault.css）
+worker/                  站点密码库 API（Cloudflare Worker + D1）
+wrangler.jsonc           Worker 设定（静态资源 + /api/* + D1 + 每日清理）
+.assetsignore            不对外公开的文件（worker、设定档、node_modules…）
 assets/theme.css         共用设计变量（颜色、字体、圆角）
 assets/tailwind.css      编译好的 Tailwind（SSP 公告、排查 SOP 使用）
 assets/vendor/xlsx...    SheetJS，本地化，不再依赖 CDN
@@ -49,3 +55,25 @@ npm run build:css
 
 1. 把页面放进 `tools/`，`<head>` 加上 `<link rel="stylesheet" href="../assets/theme.css">`
 2. 在 `index.html` 的 `TOOLS` 数组加一行
+
+## 部署（Cloudflare Workers）
+
+整个工具台和站点密码库部署在同一个 Worker：静态页面直接提供，`/api/*` 交给 `worker/index.js`。
+
+1. Cloudflare → Workers & Pages → Create → Import a repository → 选 `gj-mix`
+   - Deploy command：`npx wrangler deploy`
+2. Settings → Variables and Secrets 新增 **Secret** `VAULT_KEY`
+   - 必须和原本 site-vault Worker 的 `VAULT_KEY` **完全相同**，否则旧密码无法解密
+3. D1 已绑定原本的 `site-vault` 数据库，账号、站点、记录全部沿用
+4. 首次建立管理员才需要 `SETUP_TOKEN`；数据库已有管理员时不需要
+
+之后推到 `main` 会自动重新部署。若从 GitHub Pages 打开，站点密码库会提示改用 Cloudflare 网址（GitHub Pages 没有 API）。
+
+本地测试：
+
+```bash
+npm install
+npx wrangler d1 execute site-vault --local --file worker/schema.sql
+# .dev.vars（不要提交）：VAULT_KEY=...  SETUP_TOKEN=...
+npx wrangler dev
+```

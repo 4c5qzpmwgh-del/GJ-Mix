@@ -1,0 +1,14 @@
+.git
+.github
+.wrangler
+.dev.vars
+.gitignore
+.assetsignore
+node_modules
+worker
+src
+package.json
+package-lock.json
+wrangler.jsonc
+tailwind.config.js
+*.md

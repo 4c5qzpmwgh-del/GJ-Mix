@@ -16,6 +16,7 @@
   "homepage": "https://github.com/4c5qzpmwgh-del/GJ-Mix#readme",
   "devDependencies": {
     "tailwindcss": "^3.4.19",
+    "wrangler": "^4.176.0",
     "xlsx": "^0.18.5"
   },
   "private": true

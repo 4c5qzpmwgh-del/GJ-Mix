@@ -1,0 +1,12 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# 站点密码库：只允许被本站（GJ 工具台）内嵌，不缓存
+/tools/vault.html
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'self'; base-uri 'none'; form-action 'self'
+  X-Frame-Options: SAMEORIGIN
+  Cache-Control: no-store
+
+/assets/vault/*
+  Cache-Control: no-store
