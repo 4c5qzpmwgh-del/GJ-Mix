@@ -56,6 +56,15 @@ npm run build:css
 1. 把页面放进 `tools/`，`<head>` 加上 `<link rel="stylesheet" href="../assets/theme.css">`
 2. 在 `index.html` 的 `TOOLS` 数组加一行
 
+## 站点密码库：批量导入
+
+管理员到「C 平台管理 → 03 批量导入站点」，选平台、贴上资料，预览没问题后按「导入」。支持格式：
+
+- 两行一笔：`登录账号 站点名称`，下一行是密码（例如 EVO 的 `545001 dsgstable`）
+- 一行一笔：`站点名称 密码` 或 `登录账号 站点名称 密码`
+
+站点有个别账号时，平台网址格式里的 `{account}` 会用该站点自己的账号。
+
 ## 部署（Cloudflare Workers）
 
 整个工具台和站点密码库部署在同一个 Worker：静态页面直接提供，`/api/*` 交给 `worker/index.js`。

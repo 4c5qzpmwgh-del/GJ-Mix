@@ -215,3 +215,15 @@ input:disabled { background: var(--c-surface-2); color: var(--c-faint); cursor: 
   .subtabs { overflow-x: auto; }
   .subtab { flex: 1; justify-content: center; padding: 9px 8px; }
 }
+
+/* ---------- 批量导入 ---------- */
+.imp-panel { margin-top: 18px; }
+#imp-text { font-family: var(--f-mono); font-size: 13px; }
+.imp-preview { max-height: 320px; overflow: auto; border: 1px solid var(--c-line); }
+.imp-preview:empty { display: none; }
+.imp-row { display: grid; grid-template-columns: 44px 1fr 1fr 120px 70px; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px dashed var(--c-line); font-family: var(--f-mono); font-size: 12px; }
+.imp-row:last-child { border-bottom: 0; }
+.imp-row.head { position: sticky; top: 0; background: var(--c-surface-2); font-weight: 700; color: var(--c-muted); }
+.imp-row.bad { grid-template-columns: 44px 1fr; color: var(--c-danger); background: #F8ECEA; }
+.imp-row .n { color: var(--c-faint); }
+@media (max-width: 640px) { .imp-row { grid-template-columns: 30px 1fr 1fr 60px; } .imp-row > :nth-child(4) { display: none; } }

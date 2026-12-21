@@ -26,9 +26,10 @@ const SPECIAL_ACCOUNT = {
   },
 };
 
-export function deriveSite(platform, site) {
-  const account = SPECIAL_ACCOUNT[platform.id]?.(site) ??
-    (platform.acc_tpl || '{site}').replaceAll('{site}', site);
+// custom：站点个别设置的账号（例如 EVO 每个站点账号不同），网址里的 {account} 也会用它
+export function deriveSite(platform, site, custom) {
+  const account = custom || (SPECIAL_ACCOUNT[platform.id]?.(site) ??
+    (platform.acc_tpl || '{site}').replaceAll('{site}', site));
   const url = (platform.url_tpl || '')
     .replaceAll('{account}', encodeURIComponent(account))
     .replaceAll('{site}', encodeURIComponent(site));

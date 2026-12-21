@@ -11,6 +11,8 @@ let tab = 'search';
 let platforms = [];                // 全部平台
 let platform = localStorage.getItem('sv_platform') || '';   // 目前选择的平台代号
 let editingPlatform = null;        // 平台管理：正在编辑的平台代号（null = 新增）
+let impPlatform = '';              // 批量导入：目标平台
+let impRows = [];                  // 批量导入：解析结果
 const pName = id => platforms.find(x => x.id === id)?.name || id || '';
 
 // ---------------------------------------------------------------- 共用
@@ -87,7 +89,8 @@ function view(setup = false) {
   showTab(authed && !me.must ? tab : null);
   if (!authed) {
     cur = null; hidePw();
-    for (const id of ['log', 'users', 'sitelist', 'plist', 'platform-list']) $(id).replaceChildren();
+    for (const id of ['log', 'users', 'sitelist', 'plist', 'platform-list', 'imp-preview', 'imp-plist']) $(id).replaceChildren();
+    $('imp-text').value = ''; $('imp-sum').textContent = ''; impRows = []; impSites = { p: '', set: new Set() };
     $('q').value = ''; $('new').value = '';
     return;
   }
@@ -343,6 +346,7 @@ function tplPreview(p) {
 
 function renderPlatformAdmin() {
   $('pcount').textContent = `共 ${platforms.length} 个平台`;
+  renderImportPills();
   $('platform-list').replaceChildren(...platforms.map(x => {
     const btns = el('div', { className: 'user-btns' },
       el('button', { type: 'button', className: 'copy-btn', textContent: '编辑', onclick: () => editPlatform(x) }),
@@ -387,6 +391,72 @@ function editPlatform(x) {
 function updatePlatformPreview() {
   const ex = tplPreview({ acc_tpl: $('pf-acc').value.trim(), url_tpl: $('pf-url').value.trim() });
   $('pf-preview').textContent = `预览（站点 ${EXAMPLE_SITE}）→ 账号：${ex.acc}　网址：${ex.url || '（未设置）'}`;
+}
+
+// ---------------------------------------------------------------- 批量导入
+// 支持的格式（空白或 Tab 分隔，空白行略过）：
+//   两行一笔：「账号 站点」换行「密码」
+//   一行一笔：「站点 密码」或「账号 站点 密码」
+const SITE_RE = /^[a-z0-9._-]{1,64}$/;
+function parseImport(text) {
+  const lines = text.split(/\r?\n/).map((l, i) => ({ n: i + 1, t: l.trim().split(/\s+/).filter(Boolean) })).filter(l => l.t.length);
+  const rows = [], bad = [];
+  for (let i = 0; i < lines.length; i++) {
+    const { n, t } = lines[i];
+    const next = lines[i + 1];
+    let row = null;
+    if (t.length === 2 && next && next.t.length === 1) { row = { account: t[0], site: t[1], pw: next.t[0] }; i++; }
+    else if (t.length === 3) row = { account: t[0], site: t[1], pw: t[2] };
+    else if (t.length === 2) row = { site: t[0], pw: t[1] };
+    else { bad.push({ n, msg: t.length === 1 ? '这一行只有一个值，找不到对应的站点' : '栏位太多，无法判断' }); continue; }
+    row.site = row.site.toLowerCase();
+    if (!SITE_RE.test(row.site)) { bad.push({ n, msg: `站点名称「${row.site}」格式不对` }); continue; }
+    row.n = n;
+    rows.push(row);
+  }
+  const seen = new Set();
+  for (const r of rows) { if (seen.has(r.site)) bad.push({ n: r.n, msg: `站点 ${r.site} 重复` }); seen.add(r.site); }
+  return { rows, bad };
+}
+
+function renderImportPills() {
+  if (!platforms.some(x => x.id === impPlatform)) impPlatform = '';
+  $('imp-plist').replaceChildren(...platforms.map(x => el('button', {
+    type: 'button', className: 'pill' + (x.id === impPlatform ? ' active' : ''), textContent: x.name,
+    onclick: () => { impPlatform = x.id; renderImportPills(); updateImport(); },
+  })));
+  if (!platforms.length) $('imp-plist').replaceChildren(el('span', { className: 'hint', textContent: '请先在上方新增平台' }));
+}
+
+let impSites = { p: '', set: new Set() };
+async function updateImport() {
+  const { rows, bad } = parseImport($('imp-text').value);
+  impRows = bad.length ? [] : rows;
+  const head = el('div', { className: 'imp-row head' },
+    el('span', { textContent: '行' }), el('span', { textContent: '站点' }), el('span', { textContent: '登录账号' }),
+    el('span', { textContent: '密码' }), el('span', { textContent: '状态' }));
+  if (impPlatform && impSites.p !== impPlatform) {
+    const p = impPlatform;
+    const { sites } = await api('sites?p=' + encodeURIComponent(p));
+    if (p !== impPlatform) return;
+    impSites = { p, set: new Set(sites.map(x => x.site)) };
+  }
+  const known = impPlatform ? impSites.set : new Set();
+  $('imp-preview').replaceChildren(...(rows.length || bad.length ? [head] : []),
+    ...bad.map(b => el('div', { className: 'imp-row bad' }, el('span', { className: 'n', textContent: b.n }), el('span', { textContent: b.msg }))),
+    ...rows.map(r => el('div', { className: 'imp-row' },
+      el('span', { className: 'n', textContent: r.n }),
+      el('span', { textContent: r.site }),
+      el('span', { textContent: r.account || '（照格式推算）' }),
+      el('span', { textContent: '•'.repeat(Math.min(r.pw.length, 8)) + ` ${r.pw.length}位` }),
+      el('span', { className: known.has(r.site) ? 'chip chip-accent' : 'chip chip-ok', textContent: known.has(r.site) ? '更新' : '新增' }))));
+  const nNew = rows.filter(r => !known.has(r.site)).length;
+  $('imp-sum').className = 'status' + (bad.length || !impPlatform ? ' warn' : '');
+  $('imp-sum').textContent = !rows.length && !bad.length ? ''
+    : bad.length ? `有 ${bad.length} 行格式不对，请修正后再导入`
+    : !impPlatform ? `解析出 ${rows.length} 笔，请先选择平台`
+    : `${pName(impPlatform)}：共 ${rows.length} 笔（新增 ${nNew}、更新 ${rows.length - nNew}）`;
+  $('imp-go').disabled = !impPlatform || !impRows.length;
 }
 
 // ---------------------------------------------------------------- 事件
@@ -497,6 +567,18 @@ $('pform').onsubmit = run(async () => {
   await Promise.all([loadPlatforms(), loadLogs(true)]);
 });
 $('pf-cancel').onclick = () => editPlatform(null);
+$('imp-text').addEventListener('input', run(updateImport));
+$('imp-clear').onclick = run(async () => { $('imp-text').value = ''; await updateImport(); });
+$('impf').onsubmit = run(async () => {
+  const rows = impRows, p = impPlatform;
+  if (!p || !rows.length) return;
+  if (!await dialog(`确定把 ${rows.length} 笔站点导入 ${pName(p)}？已存在的站点会更新密码与账号。`)) return;
+  const r = await api('import', { platform: p, rows: rows.map(({ site, account, pw }) => ({ site, account, pw })) });
+  $('imp-text').value = ''; impSites.p = '';
+  await Promise.all([loadPlatforms(), loadSites(), loadLogs(true)]);
+  await updateImport();
+  await dialog(`导入完成：新增 ${r.create} 笔、更新密码 ${r.update} 笔、更新账号 ${r.info} 笔、没有变更 ${r.same} 笔。`, { cancel: false });
+});
 for (const id of ['pf-acc', 'pf-url']) $(id).addEventListener('input', updatePlatformPreview);
 $('go-platforms').onclick = e => { e.preventDefault(); showTab('platforms'); };
 for (const b of document.querySelectorAll('#ltype .pill')) {

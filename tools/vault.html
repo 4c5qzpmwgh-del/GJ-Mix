@@ -201,6 +201,23 @@
         </div>
       </div>
     </div>
+    <form id="impf" class="panel imp-panel" autocomplete="off">
+      <div class="panel-sec">
+        <div class="sec-title"><span class="num">03</span>批量导入站点</div>
+        <label class="field-label t-eyebrow">导入到哪个平台</label>
+        <div id="imp-plist" class="pill-list"></div>
+        <label class="field-label t-eyebrow" for="imp-text">贴上资料</label>
+        <textarea id="imp-text" rows="8" spellcheck="false" autocapitalize="off"
+          placeholder="每个站点两行：第一行「登录账号 站点名称」，第二行密码&#10;545001  dsgstable&#10;kEXyq…&#10;&#10;也可以一行写完：「站点名称 密码」或「登录账号 站点名称 密码」"></textarea>
+        <div class="hint">账号可省略（省略时照平台的账号格式推算）。空白行会自动略过。资料只在按下「导入」后送出，并在服务器加密保存。</div>
+        <p id="imp-sum" class="status"></p>
+        <div id="imp-preview" class="imp-preview"></div>
+        <div class="actions">
+          <button id="imp-clear" type="button" class="btn btn-outline">清空</button>
+          <button id="imp-go" class="btn" disabled>导入</button>
+        </div>
+      </div>
+    </form>
   </section>
 
   <!-- ===================== 02 员工管理 ===================== -->

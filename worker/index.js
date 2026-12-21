@@ -258,6 +258,7 @@ async function route(req, env, url, ctx) {
   // ---------- 管理员
   if (!me.admin) fail(403, '需要管理员权限');
   if (method === 'POST' && path === 'delete-site') return deleteSite(env, me, body);
+  if (method === 'POST' && path === 'import') return importSites(env, me, body);
   if (method === 'POST' && path === 'platform-save') return savePlatform(env, me, body);
   if (method === 'POST' && path === 'platform-delete') return deletePlatform(env, me, body);
   if (method === 'POST' && path === 'log-detail') return logDetail(env, body);
@@ -460,7 +461,7 @@ async function getSite(env, rawPlatform, raw) {
   if (!site) fail(400, '站点名称只能用英文、数字或 . _ -');
   const row = await env.DB.prepare(
     'SELECT account, url, note, updated_at, updated_by FROM sites WHERE platform = ? AND site = ?').bind(p.id, site).first();
-  const d = deriveSite(p, site);
+  const d = deriveSite(p, site, row?.account);
   return json({
     platform: p.id,
     site,
@@ -497,6 +498,12 @@ const httpsUrl = s => {
 
 async function saveSite(env, me, body) {
   const k = await siteKey(env, body);
+  const r = await upsertSite(env, me, k, body);
+  return json({ ok: true, changed: r !== 'same' });
+}
+
+// 新增或更新一个站点；返回 'create' / 'update' / 'info' / 'same'
+async function upsertSite(env, me, k, body) {
   const pw = body.pw == null ? null : String(body.pw).replace(/\s/g, '');
   if (pw !== null && pw.length > 200) fail(400, '密码太长');
   const account = body.account == null ? undefined : String(body.account).trim().slice(0, 100) || null;
@@ -516,7 +523,7 @@ async function saveSite(env, me, body) {
     note: note === undefined ? row?.note ?? null : note,
   };
   const infoChanged = row && (next.account !== row.account || next.url !== row.url || next.note !== row.note);
-  if (row && !pwChanged && !infoChanged) return json({ ok: true, changed: false });
+  if (row && !pwChanged && !infoChanged) return 'same';
 
   await env.DB.prepare(
     `INSERT INTO sites (platform, site, pw_enc, account, url, note, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -524,12 +531,36 @@ async function saveSite(env, me, body) {
        note = excluded.note, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
   ).bind(k.platform, k.site, newEnc, next.account, next.url, next.note, Date.now(), me.name).run();
 
-  await log(env, me.name, row ? (pwChanged ? 'update' : 'info') : 'create', {
+  const action = row ? (pwChanged ? 'update' : 'info') : 'create';
+  await log(env, me.name, action, {
     ...k,
     old_enc: pwChanged && row ? row.pw_enc : null,
     new_enc: pwChanged ? newEnc : null,
   });
-  return json({ ok: true, changed: true });
+  return action;
+}
+
+// 管理员批量导入：rows = [{ site, account?, pw }]，同一平台，最多 300 笔
+const IMPORT_MAX = 300;
+async function importSites(env, me, body) {
+  const p = await getPlatform(env, body.platform);
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  if (!rows.length) fail(400, '没有可导入的资料');
+  if (rows.length > IMPORT_MAX) fail(400, `一次最多导入 ${IMPORT_MAX} 笔`);
+  // 先全部检查，有任何一笔格式不对就整批不导入
+  const items = rows.map((r, i) => {
+    const site = normalizeSite(r?.site);
+    if (!site) fail(400, `第 ${i + 1} 笔：站点名称格式不对`);
+    const pw = String(r?.pw ?? '').replace(/\s/g, '');
+    if (!pw) fail(400, `第 ${i + 1} 笔（${site}）：缺少密码`);
+    return { site, pw, account: r?.account == null ? undefined : String(r.account) };
+  });
+  const dup = items.map(x => x.site).find((s, i, a) => a.indexOf(s) !== i);
+  if (dup) fail(400, `站点 ${dup} 重复出现`);
+
+  const count = { create: 0, update: 0, info: 0, same: 0 };
+  for (const x of items) count[await upsertSite(env, me, { platform: p.id, site: x.site }, x)]++;
+  return json({ ok: true, ...count });
 }
 
 async function deleteSite(env, me, body) {
