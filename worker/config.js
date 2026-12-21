@@ -36,6 +36,9 @@ export function deriveSite(platform, site, custom) {
   return { account, url };
 }
 
+// 全平台共用的账号密码存成这个保留站点名称（一般站点名称不会用到）
+export const SHARED_SITE = '_all';
+
 // 站点名称：去掉空白、转小写，只允许英数与 . _ -
 export function normalizeSite(raw) {
   const s = String(raw ?? '').replace(/\s/g, '').toLowerCase();

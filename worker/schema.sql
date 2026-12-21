@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS platforms (
   acc_tpl    TEXT NOT NULL DEFAULT '{site}', -- 账号格式，可用 {site}
   note       TEXT,
   sort       INTEGER NOT NULL DEFAULT 0,
+  shared     INTEGER NOT NULL DEFAULT 0,       -- 1 = 全平台共用一组账号密码（存在站点 _all）
   updated_at INTEGER NOT NULL,
   updated_by TEXT NOT NULL
 );

@@ -1,4 +1,4 @@
-import { deriveSite, normalizeSite, normalizePlatform, SEED_PLATFORMS } from './config.js';
+import { deriveSite, normalizeSite, normalizePlatform, SEED_PLATFORMS, SHARED_SITE } from './config.js';
 
 const SESSION_TTL = 12 * 3600 * 1000;      // 登录有效 12 小时
 const USER_MAX_FAILS = 5;                   // 同一账号连续错 5 次
@@ -142,7 +142,11 @@ async function upgradeSchema(env) {
 
   await db.prepare(`CREATE TABLE IF NOT EXISTS platforms (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, url_tpl TEXT NOT NULL DEFAULT '', acc_tpl TEXT NOT NULL DEFAULT '{site}',
-    note TEXT, sort INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL)`).run();
+    note TEXT, sort INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL,
+    shared INTEGER NOT NULL DEFAULT 0)`).run();
+  if (!(await cols('platforms')).includes('shared')) {
+    await db.prepare('ALTER TABLE platforms ADD COLUMN shared INTEGER NOT NULL DEFAULT 0').run();
+  }
 
   const siteCols = await cols('sites');
   if (!siteCols.includes('platform')) {
@@ -398,18 +402,18 @@ async function toggleRole(env, me, body) {
 // ---------------------------------------------------------------- 平台
 async function listPlatforms(env) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.name, p.url_tpl, p.acc_tpl, p.note, p.sort, p.updated_at, p.updated_by,
+    `SELECT p.id, p.name, p.url_tpl, p.acc_tpl, p.note, p.sort, p.updated_at, p.updated_by, p.shared,
             (SELECT COUNT(*) FROM sites s WHERE s.platform = p.id) AS count
      FROM platforms p ORDER BY p.sort, p.name`).all();
-  return json({ platforms: results });
+  return json({ platforms: results.map(p => ({ ...p, shared: !!p.shared })) });
 }
 
 async function getPlatform(env, raw) {
   const id = normalizePlatform(raw);
   if (!id) fail(400, '请先选择平台');
-  const p = await env.DB.prepare('SELECT id, name, url_tpl, acc_tpl FROM platforms WHERE id = ?').bind(id).first();
+  const p = await env.DB.prepare('SELECT id, name, url_tpl, acc_tpl, shared FROM platforms WHERE id = ?').bind(id).first();
   if (!p) fail(404, '找不到这个平台');
-  return p;
+  return { ...p, shared: !!p.shared };
 }
 
 const tplUrl = s => {
@@ -426,29 +430,52 @@ async function savePlatform(env, me, body) {
   if (!id) fail(400, '平台代号只能用 1–32 个小写英文、数字或 _ -，例如 cq9');
   const name = String(body.name ?? '').trim().slice(0, 40);
   if (!name) fail(400, '请填写平台名称');
+  const shared = !!body.shared;
   const url_tpl = tplUrl(String(body.url_tpl ?? '').trim().slice(0, 300));
-  const acc_tpl = String(body.acc_tpl ?? '').trim().slice(0, 100) || '{site}';
+  const acc_tpl = shared ? '{site}' : String(body.acc_tpl ?? '').trim().slice(0, 100) || '{site}';
   if (!acc_tpl.includes('{site}')) fail(400, '账号格式必须包含 {site}，例如 {site} 或 zf349{site}');
   const note = String(body.note ?? '').trim().slice(0, 300) || null;
-  const old = await env.DB.prepare('SELECT 1 FROM platforms WHERE id = ?').bind(id).first();
+  const old = await env.DB.prepare('SELECT shared FROM platforms WHERE id = ?').bind(id).first();
   if (body.create && old) fail(409, `平台代号 ${id} 已经存在`);
   if (!body.create && !old) fail(404, '找不到这个平台');
+
+  // 共用模式：整个平台一组账号密码，存成保留站点 SHARED_SITE
+  const shareAcc = String(body.shared_account ?? '').trim().slice(0, 100);
+  const sharePw = String(body.shared_pw ?? '').replace(/\s/g, '');
+  const n = async q => (await env.DB.prepare(q).bind(id, SHARED_SITE).first()).n;
+  if (shared) {
+    if (old && await n('SELECT COUNT(*) AS n FROM sites WHERE platform = ? AND site <> ?'))
+      fail(400, '这个平台底下已经有个别站点，不能改成全平台共用');
+    if (!shareAcc) fail(400, '请填写共用账号');
+    const has = old && await n('SELECT COUNT(*) AS n FROM sites WHERE platform = ? AND site = ?');
+    if (!has && !sharePw) fail(400, '请填写共用密码');
+    if (sharePw.length > 200) fail(400, '密码太长');
+  } else if (old?.shared && await n('SELECT COUNT(*) AS n FROM sites WHERE platform = ? AND site = ?')) {
+    fail(400, '要改回「各站点不同」，请先删除这个平台的共用账号密码（删除平台或联系管理员）');
+  }
+
   const sort = old ? undefined : ((await env.DB.prepare('SELECT MAX(sort) AS m FROM platforms').first())?.m ?? -1) + 1;
   if (old) {
-    await env.DB.prepare('UPDATE platforms SET name = ?, url_tpl = ?, acc_tpl = ?, note = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-      .bind(name, url_tpl, acc_tpl, note, Date.now(), me.name, id).run();
+    await env.DB.prepare('UPDATE platforms SET name = ?, url_tpl = ?, acc_tpl = ?, note = ?, shared = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+      .bind(name, url_tpl, acc_tpl, note, shared ? 1 : 0, Date.now(), me.name, id).run();
   } else {
-    await env.DB.prepare('INSERT INTO platforms (id, name, url_tpl, acc_tpl, note, sort, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, name, url_tpl, acc_tpl, note, sort, Date.now(), me.name).run();
+    await env.DB.prepare('INSERT INTO platforms (id, name, url_tpl, acc_tpl, note, sort, shared, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, name, url_tpl, acc_tpl, note, sort, shared ? 1 : 0, Date.now(), me.name).run();
   }
   await log(env, me.name, old ? 'platform_edit' : 'platform_add', { platform: id, target: name });
+  if (shared) await upsertSite(env, me, { platform: id, site: SHARED_SITE }, { account: shareAcc, pw: sharePw || null });
   return json({ ok: true, id });
 }
 
 async function deletePlatform(env, me, body) {
   const p = await getPlatform(env, body.id);
-  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM sites WHERE platform = ?').bind(p.id).first()).n;
+  const n = (await env.DB.prepare('SELECT COUNT(*) AS n FROM sites WHERE platform = ? AND site <> ?').bind(p.id, SHARED_SITE).first()).n;
   if (n) fail(400, `${p.name} 底下还有 ${n} 个站点，请先删除这些站点`);
+  const sharedRow = await env.DB.prepare('SELECT pw_enc FROM sites WHERE platform = ? AND site = ?').bind(p.id, SHARED_SITE).first();
+  if (sharedRow) {
+    await env.DB.prepare('DELETE FROM sites WHERE platform = ? AND site = ?').bind(p.id, SHARED_SITE).run();
+    await log(env, me.name, 'delete', { platform: p.id, site: SHARED_SITE, old_enc: sharedRow.pw_enc });
+  }
   await env.DB.prepare('DELETE FROM platforms WHERE id = ?').bind(p.id).run();
   await log(env, me.name, 'platform_delete', { platform: p.id, target: p.name });
   return json({ ok: true });
@@ -457,7 +484,7 @@ async function deletePlatform(env, me, body) {
 // ---------------------------------------------------------------- 站点
 async function getSite(env, rawPlatform, raw) {
   const p = await getPlatform(env, rawPlatform);
-  const site = normalizeSite(raw);
+  const site = p.shared ? SHARED_SITE : normalizeSite(raw);
   if (!site) fail(400, '站点名称只能用英文、数字或 . _ -');
   const row = await env.DB.prepare(
     'SELECT account, url, note, updated_at, updated_by FROM sites WHERE platform = ? AND site = ?').bind(p.id, site).first();
@@ -477,7 +504,7 @@ async function getSite(env, rawPlatform, raw) {
 
 async function siteKey(env, body) {
   const p = await getPlatform(env, body.platform);
-  const site = normalizeSite(body.site);
+  const site = p.shared ? SHARED_SITE : normalizeSite(body.site);
   if (!site) fail(400, '站点名称只能用英文、数字或 . _ -');
   return { platform: p.id, site };
 }
@@ -544,6 +571,7 @@ async function upsertSite(env, me, k, body) {
 const IMPORT_MAX = 300;
 async function importSites(env, me, body) {
   const p = await getPlatform(env, body.platform);
+  if (p.shared) fail(400, `${p.name} 是全平台共用，请到平台设置修改共用账号密码`);
   const rows = Array.isArray(body.rows) ? body.rows : [];
   if (!rows.length) fail(400, '没有可导入的资料');
   if (rows.length > IMPORT_MAX) fail(400, `一次最多导入 ${IMPORT_MAX} 笔`);

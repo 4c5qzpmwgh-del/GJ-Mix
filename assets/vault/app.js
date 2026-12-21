@@ -14,6 +14,11 @@ let editingPlatform = null;        // 平台管理：正在编辑的平台代号
 let impPlatform = '';              // 批量导入：目标平台
 let impRows = [];                  // 批量导入：解析结果
 const pName = id => platforms.find(x => x.id === id)?.name || id || '';
+const SHARED = '_all';             // 全平台共用的账号密码存成这个站点名称
+const SHARED_LABEL = '全平台共用';
+const isShared = id => !!platforms.find(x => x.id === id)?.shared;
+const siteLabel = s => s === SHARED ? SHARED_LABEL : s;
+let pfShared = false;              // 平台表单：目前选择的模式
 
 // ---------------------------------------------------------------- 共用
 let toastTimer = 0;
@@ -137,13 +142,22 @@ async function start() {
   await loadPlatforms(hs !== undefined ? hp : null);
   await Promise.all([loadSites(), loadLogs(true), me.admin && loadUsers()]);
   const fromHash = hs !== undefined ? hs : hp;
-  if (fromHash) $('q').value = fromHash;
+  if (fromHash && !isShared(platform)) $('q').value = fromHash;
   lookup();
   $('q').focus();
 }
 
 // ---------------------------------------------------------------- 站点查询
-const siteName = () => $('q').value.replace(/\s/g, '').toLowerCase();
+const siteName = () => isShared(platform) ? SHARED : $('q').value.replace(/\s/g, '').toLowerCase();
+
+// 全平台共用的平台：站点名称栏直接显示「全平台共用」，不能输入
+function applySharedMode() {
+  const sh = isShared(platform);
+  const q = $('q');
+  if (sh) { q.value = SHARED_LABEL; q.readOnly = true; q.classList.add('is-shared'); }
+  else if (q.readOnly) { q.value = ''; q.readOnly = false; q.classList.remove('is-shared'); }
+  $('q-hint').hidden = sh;
+}
 
 // ---------------------------------------------------------------- 平台选择
 async function loadPlatforms(prefer) {
@@ -157,11 +171,12 @@ async function loadPlatforms(prefer) {
     const b = el('button', {
       type: 'button', className: 'pill' + (x.id === platform ? ' active' : ''), title: x.note || '',
       onclick: () => selectPlatform(x.id),
-    }, x.name, el('span', { className: 'count', textContent: x.count }));
+    }, x.name, el('span', { className: 'count', textContent: x.shared ? '共用' : x.count }));
     b.dataset.id = x.id;
     return b;
   }));
   $('no-platform').hidden = platforms.length > 0;
+  applySharedMode();
   if (me.admin) renderPlatformAdmin();
 }
 
@@ -170,6 +185,7 @@ async function selectPlatform(id) {
   platform = id;
   localStorage.setItem('sv_platform', id);
   for (const b of $('plist').children) b.classList.toggle('active', b.dataset.id === id);
+  applySharedMode();
   try { await loadSites(); } catch (e) { say(e.message, true); }
   lookup();
   $('q').focus();
@@ -198,14 +214,17 @@ function render() {
   if (!shownPw) hidePw();
   $('note').hidden = !c?.note; $('note').textContent = c?.note || '';
   $('meta').textContent = c?.exists ? `更新 ${c.updated_by} · ${fmt(c.updated_at)}` : '';
-  const ps = `${pName(platform)} / ${s}`;
-  $('status').textContent = !s ? '' : !c ? '查询中…' : c.exists ? `✓ 已收录 ${ps}` : `! ${ps} 尚未收录，可在下方直接新增密码`;
+  const sh = s === SHARED;
+  const ps = sh ? `${pName(platform)} · ${SHARED_LABEL}` : `${pName(platform)} / ${s}`;
+  $('status').textContent = !s ? '' : !c ? '查询中…' : c.exists ? `✓ 已收录 ${ps}`
+    : sh ? `! ${ps} 还没有设置密码，可在下方新增` : `! ${ps} 尚未收录，可在下方直接新增密码`;
   $('status').classList.toggle('warn', !!c && !c.exists);
-  $('clear').hidden = !s;
-  $('edit-title').textContent = c && !c.exists ? `新增站点 ${pName(platform)} / ${s}` : '修改站点密码';
+  $('clear').hidden = !s || sh;
+  $('edit-title').textContent = sh ? `修改 ${pName(platform)} 全平台共用密码`
+    : c && !c.exists ? `新增站点 ${pName(platform)} / ${s}` : '修改站点密码';
   $('edit-badge').hidden = !(c && !c.exists);
   $('save').textContent = c && !c.exists ? '新增' : '保存';
-  $('del').hidden = !(me?.admin && c?.exists);
+  $('del').hidden = !(me?.admin && c?.exists) || sh;
   if (c) { $('xa').value = c.custom.account; $('xu').value = c.custom.url; $('xn').value = c.note; }
   refreshButtons();
 }
@@ -218,14 +237,15 @@ function refreshButtons() {
   $('save').disabled = !c;
   $('gen').disabled = !c;
   $('new').disabled = !c;
-  $('new').placeholder = c ? (c.exists ? '输入新密码' : `输入 ${c.site} 的密码`) : '请先在上方输入站点名称';
+  $('new').placeholder = c ? (c.exists ? '输入新密码' : `输入 ${siteLabel(c.site)} 的密码`) : '请先在上方输入站点名称';
   $('edit-hint').hidden = !!c;
 }
 
 function lookup() {
   const s = siteName();
   cur = null; hidePw(); render();
-  history.replaceState(null, '', s ? `#${encodeURIComponent(platform)}/${encodeURIComponent(s)}` : location.pathname);
+  history.replaceState(null, '', s === SHARED ? `#${encodeURIComponent(platform)}/`
+    : s ? `#${encodeURIComponent(platform)}/${encodeURIComponent(s)}` : location.pathname);
   clearTimeout(lookupTimer);
   if ($('only').checked) loadLogs(true);
   if (!s || !platform) return;
@@ -253,7 +273,7 @@ const TAG = {
   user_add: 'USER+', user_reset: 'RESET', user_toggle: 'ON/OFF', user_role: 'ROLE',
   platform_add: 'PLAT+', platform_edit: 'PLAT', platform_delete: 'PLAT-',
 };
-const where = l => `${l.platform_name || l.platform || ''} / ${l.site}`;
+const where = l => `${l.platform_name || l.platform || ''} / ${siteLabel(l.site)}`;
 const ACTION = {
   create: l => `新增了 ${where(l)} 的密码`,
   update: l => `修改了 ${where(l)} 的密码`,
@@ -351,10 +371,10 @@ function renderPlatformAdmin() {
     const btns = el('div', { className: 'user-btns' },
       el('button', { type: 'button', className: 'copy-btn', textContent: '编辑', onclick: () => editPlatform(x) }),
       el('button', {
-        type: 'button', className: 'copy-btn danger', textContent: '删除', disabled: x.count > 0,
-        title: x.count > 0 ? '平台底下还有站点，不能删除' : '',
+        type: 'button', className: 'copy-btn danger', textContent: '删除', disabled: !x.shared && x.count > 0,
+        title: !x.shared && x.count > 0 ? '平台底下还有站点，不能删除' : '',
         onclick: run(async () => {
-          if (!await dialog(`确定要删除平台 ${x.name}（${x.id}）？`)) return;
+          if (!await dialog(x.shared ? `确定要删除平台 ${x.name}（${x.id}）？共用的账号密码也会一起删除。` : `确定要删除平台 ${x.name}（${x.id}）？`)) return;
           await api('platform-delete', { id: x.id });
           say(`已删除平台 ${x.name}`);
           await loadPlatforms(); await loadSites(); lookup();
@@ -364,12 +384,14 @@ function renderPlatformAdmin() {
     return el('div', { className: 'plat-row' },
       el('div', { className: 'user-name' }, x.name,
         el('span', { className: 'chip', textContent: x.id }),
-        el('span', { className: 'chip chip-ok', textContent: `${x.count} 个站点` })),
+        x.shared ? el('span', { className: 'chip chip-accent', textContent: SHARED_LABEL })
+          : el('span', { className: 'chip chip-ok', textContent: `${x.count} 个站点` })),
       btns,
       el('div', { className: 'plat-meta' },
-        el('div', {}, el('span', { className: 'label', textContent: '账号格式 ' }), el('code', { textContent: x.acc_tpl })),
+        x.shared ? el('div', { className: 'hint', textContent: '所有站点共用一组账号密码' + (x.count ? '' : '（尚未设置）') })
+          : el('div', {}, el('span', { className: 'label', textContent: '账号格式 ' }), el('code', { textContent: x.acc_tpl })),
         el('div', {}, el('span', { className: 'label', textContent: '网址格式 ' }), el('code', { textContent: x.url_tpl || '（未设置）' })),
-        el('div', { className: 'hint', textContent: `例：${EXAMPLE_SITE} → 账号 ${ex.acc}` }),
+        x.shared ? null : el('div', { className: 'hint', textContent: `例：${EXAMPLE_SITE} → 账号 ${ex.acc}` }),
         x.note ? el('div', { className: 'hint', textContent: `备注：${x.note}` }) : null));
   }));
 }
@@ -382,13 +404,33 @@ function editPlatform(x) {
   $('pf-acc').value = x?.acc_tpl || '{site}';
   $('pf-url').value = x?.url_tpl || '';
   $('pf-note').value = x?.note || '';
+  $('pf-spw').value = ''; $('pf-sacc').value = '';
+  setPfMode(!!x?.shared, !!x?.count);
+  if (x?.shared) {
+    api(`site?p=${encodeURIComponent(x.id)}&s=${SHARED}`).then(r => { if (editingPlatform === x.id) $('pf-sacc').value = r.custom.account; }).catch(() => {});
+  }
   $('pf-cancel').hidden = !x;
   $('pf-save').textContent = x ? '保存修改' : '新增平台';
   updatePlatformPreview();
   if (x) { $('pform').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pf-name').focus(); }
 }
 
+function setPfMode(shared, hasPw) {
+  pfShared = shared;
+  for (const b of document.querySelectorAll('#pf-mode .pill')) b.classList.toggle('active', (b.dataset.shared === '1') === shared);
+  $('pf-acc-box').hidden = shared;
+  $('pf-share-box').hidden = !shared;
+  $('pf-spw').placeholder = hasPw ? '留空 = 不修改' : '';
+  updatePlatformPreview();
+}
+
 function updatePlatformPreview() {
+  if (pfShared) {
+    const acc = $('pf-sacc').value.trim();
+    const url = $('pf-url').value.trim().replaceAll('{account}', encodeURIComponent(acc)).replaceAll('{site}', SHARED);
+    $('pf-preview').textContent = `预览 → 账号：${acc || '（未填）'}　网址：${url || '（未设置）'}`;
+    return;
+  }
   const ex = tplPreview({ acc_tpl: $('pf-acc').value.trim(), url_tpl: $('pf-url').value.trim() });
   $('pf-preview').textContent = `预览（站点 ${EXAMPLE_SITE}）→ 账号：${ex.acc}　网址：${ex.url || '（未设置）'}`;
 }
@@ -420,8 +462,8 @@ function parseImport(text) {
 }
 
 function renderImportPills() {
-  if (!platforms.some(x => x.id === impPlatform)) impPlatform = '';
-  $('imp-plist').replaceChildren(...platforms.map(x => el('button', {
+  if (!platforms.some(x => x.id === impPlatform && !x.shared)) impPlatform = '';
+  $('imp-plist').replaceChildren(...platforms.filter(x => !x.shared).map(x => el('button', {
     type: 'button', className: 'pill' + (x.id === impPlatform ? ' active' : ''), textContent: x.name,
     onclick: () => { impPlatform = x.id; renderImportPills(); updateImport(); },
   })));
@@ -559,12 +601,14 @@ $('pform').onsubmit = run(async () => {
   const body = {
     id: editingPlatform || $('pf-id').value.trim().toLowerCase(),
     name: $('pf-name').value, acc_tpl: $('pf-acc').value, url_tpl: $('pf-url').value, note: $('pf-note').value,
-    create: !editingPlatform,
+    create: !editingPlatform, shared: pfShared,
+    shared_account: $('pf-sacc').value, shared_pw: $('pf-spw').value,
   };
   await api('platform-save', body);
   say(editingPlatform ? `已保存平台 ${body.name}` : `已新增平台 ${body.name}`);
   editPlatform(null);
   await Promise.all([loadPlatforms(), loadLogs(true)]);
+  await loadSites(); lookup();
 });
 $('pf-cancel').onclick = () => editPlatform(null);
 $('imp-text').addEventListener('input', run(updateImport));
@@ -579,7 +623,8 @@ $('impf').onsubmit = run(async () => {
   await updateImport();
   await dialog(`导入完成：新增 ${r.create} 笔、更新密码 ${r.update} 笔、更新账号 ${r.info} 笔、没有变更 ${r.same} 笔。`, { cancel: false });
 });
-for (const id of ['pf-acc', 'pf-url']) $(id).addEventListener('input', updatePlatformPreview);
+for (const id of ['pf-acc', 'pf-url', 'pf-sacc']) $(id).addEventListener('input', updatePlatformPreview);
+for (const b of document.querySelectorAll('#pf-mode .pill')) b.onclick = () => setPfMode(b.dataset.shared === '1', !!platforms.find(x => x.id === editingPlatform)?.count);
 $('go-platforms').onclick = e => { e.preventDefault(); showTab('platforms'); };
 for (const b of document.querySelectorAll('#ltype .pill')) {
   b.onclick = run(async () => {
@@ -601,7 +646,7 @@ document.addEventListener('keydown', e => {
   if ($('app').hidden || $('dlg').open) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if (e.key === '/' && !typing) { e.preventDefault(); $('q').focus(); $('q').select(); }
-  if (e.key === 'Escape' && document.activeElement === $('q') && $('q').value) { $('q').value = ''; lookup(); }
+  if (e.key === 'Escape' && document.activeElement === $('q') && $('q').value && !$('q').readOnly) { $('q').value = ''; lookup(); }
 });
 
 // 切到后台时遮住密码

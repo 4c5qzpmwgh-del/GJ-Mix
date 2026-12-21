@@ -227,3 +227,6 @@ input:disabled { background: var(--c-surface-2); color: var(--c-faint); cursor: 
 .imp-row.bad { grid-template-columns: 44px 1fr; color: var(--c-danger); background: #F8ECEA; }
 .imp-row .n { color: var(--c-faint); }
 @media (max-width: 640px) { .imp-row { grid-template-columns: 30px 1fr 1fr 60px; } .imp-row > :nth-child(4) { display: none; } }
+
+/* ---------- 全平台共用 ---------- */
+#q.is-shared { font-family: var(--f-sans); font-weight: 800; color: var(--c-accent-2); background: #FBEDE3; border-color: #F0B48F; cursor: default; }

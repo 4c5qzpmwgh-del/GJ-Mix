@@ -106,7 +106,7 @@
               <button id="clear" class="clear-search" type="button" aria-label="清除">×</button>
             </div>
             <datalist id="sitelist"></datalist>
-            <div class="hint">输入时会提示已收录的站点。按 <code>/</code> 快速聚焦，<code>Esc</code> 清空。</div>
+            <div id="q-hint" class="hint">输入时会提示已收录的站点。按 <code>/</code> 快速聚焦，<code>Esc</code> 清空。</div>
             <div id="status" class="status"></div>
           </div>
           <div class="panel-sec">
@@ -178,9 +178,23 @@
           <input id="pf-id" placeholder="例如 cq9" autocomplete="off" autocapitalize="off" spellcheck="false" required>
           <label class="field-label t-eyebrow" for="pf-name">显示名称</label>
           <input id="pf-name" placeholder="例如 CQ9" autocomplete="off" required>
-          <label class="field-label t-eyebrow" for="pf-acc">账号格式</label>
-          <input id="pf-acc" placeholder="{site}" autocomplete="off" spellcheck="false">
-          <div class="hint">用 <code>{site}</code> 代表站点名称。例：<code>{site}</code>、<code>zf349{site}</code>、<code>{site}_admin</code></div>
+          <span class="field-label t-eyebrow">账号密码</span>
+          <div id="pf-mode" class="pill-list">
+            <button type="button" class="pill active" data-shared="0">各站点不同</button>
+            <button type="button" class="pill" data-shared="1">全平台共用</button>
+          </div>
+          <div id="pf-acc-box">
+            <label class="field-label t-eyebrow" for="pf-acc">账号格式</label>
+            <input id="pf-acc" placeholder="{site}" autocomplete="off" spellcheck="false">
+            <div class="hint">用 <code>{site}</code> 代表站点名称。例：<code>{site}</code>、<code>zf349{site}</code>、<code>{site}_admin</code></div>
+          </div>
+          <div id="pf-share-box" hidden>
+            <label class="field-label t-eyebrow" for="pf-sacc">共用账号</label>
+            <input id="pf-sacc" autocomplete="off" spellcheck="false">
+            <label class="field-label t-eyebrow" for="pf-spw">共用密码</label>
+            <input id="pf-spw" autocomplete="off" spellcheck="false">
+            <div class="hint">所有站点都用这一组。查询时选这个平台就直接显示，不用输入站点名称。</div>
+          </div>
           <label class="field-label t-eyebrow" for="pf-url">后台网址格式</label>
           <input id="pf-url" placeholder="https://…" autocomplete="off" spellcheck="false">
           <div class="hint">可用 <code>{account}</code>（账号）或 <code>{site}</code>（站点名称）。例：<code>https://www.pg-bo.net/#/login?code={account}</code>；登录页固定的话直接填网址即可。</div>
