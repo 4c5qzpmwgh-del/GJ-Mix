@@ -102,17 +102,19 @@ function view(setup = false) {
   $('me').replaceChildren(me.name, me.admin ? el('b', { textContent: 'ADMIN' }) : '');
   $('tab-admin-btn').hidden = !me.admin;
   $('tab-platform-btn').hidden = !me.admin;
+  $('tab-import-btn').hidden = !me.admin;
   $('ltype').hidden = !me.admin;
   $('key-error').hidden = !me.key_error;
   $('key-error').textContent = me.key_error ? `⚠ 加密密钥设置有误，目前无法保存或查看密码：${me.key_error}。请到 Cloudflare → Workers → site-vault → Settings → Variables and Secrets 重新设置 VAULT_KEY。` : '';
 }
 
 function showTab(name) {
-  if ((name === 'admin' || name === 'platforms') && !me?.admin) name = 'search';
+  if (['admin', 'platforms', 'import'].includes(name) && !me?.admin) name = 'search';
   if (name) tab = name;
   $('app').hidden = name !== 'search';
   $('admin').hidden = name !== 'admin';
   $('platforms').hidden = name !== 'platforms';
+  $('import').hidden = name !== 'import';
   for (const b of document.querySelectorAll('#tabs [data-tab]')) {
     b.classList.toggle('active', b.dataset.tab === name);
     if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -467,7 +469,7 @@ function renderImportPills() {
     type: 'button', className: 'pill' + (x.id === impPlatform ? ' active' : ''), textContent: x.name,
     onclick: () => { impPlatform = x.id; renderImportPills(); updateImport(); },
   })));
-  if (!platforms.length) $('imp-plist').replaceChildren(el('span', { className: 'hint', textContent: '请先在上方新增平台' }));
+  if (!platforms.length) $('imp-plist').replaceChildren(el('span', { className: 'hint', textContent: '请先到「C 平台管理」新增平台' }));
 }
 
 let impSites = { p: '', set: new Set() };

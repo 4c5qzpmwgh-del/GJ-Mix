@@ -217,7 +217,7 @@ input:disabled { background: var(--c-surface-2); color: var(--c-faint); cursor: 
 }
 
 /* ---------- 批量导入 ---------- */
-.imp-panel { margin-top: 18px; }
+#import .panel { max-width: 900px; }
 #imp-text { font-family: var(--f-mono); font-size: 13px; }
 .imp-preview { max-height: 320px; overflow: auto; border: 1px solid var(--c-line); }
 .imp-preview:empty { display: none; }

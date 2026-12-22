@@ -31,6 +31,7 @@
         <button type="button" class="subtab active" data-tab="search"><span class="k">A</span>站点查询</button>
         <button type="button" class="subtab" data-tab="admin" id="tab-admin-btn" hidden><span class="k">B</span>员工管理</button>
         <button type="button" class="subtab" data-tab="platforms" id="tab-platform-btn" hidden><span class="k">C</span>平台管理</button>
+        <button type="button" class="subtab" data-tab="import" id="tab-import-btn" hidden><span class="k">D</span>批量导入</button>
       </nav>
     </div>
   </div>
@@ -215,9 +216,14 @@
         </div>
       </div>
     </div>
-    <form id="impf" class="panel imp-panel" autocomplete="off">
+  </section>
+
+  <!-- ===================== D 批量导入 ===================== -->
+  <section id="import" data-panel="import" hidden>
+    <div class="sub-head"><span class="sub-title">D · 批量导入</span><span class="t-eyebrow">各站点不同账号密码的平台</span></div>
+    <form id="impf" class="panel" autocomplete="off">
       <div class="panel-sec">
-        <div class="sec-title"><span class="num">03</span>批量导入站点</div>
+        <div class="sec-title"><span class="num">01</span>批量导入站点</div>
         <label class="field-label t-eyebrow">导入到哪个平台</label>
         <div id="imp-plist" class="pill-list"></div>
         <label class="field-label t-eyebrow" for="imp-text">贴上资料</label>
