@@ -214,7 +214,11 @@ function render() {
   if (c) $('url').href = c.url; else $('url').removeAttribute('href');
   $('acc').textContent = c ? c.account : '—';
   if (!shownPw) hidePw();
-  $('note').hidden = !c?.note; $('note').textContent = c?.note || '';
+  // 平台备注（平台管理设置，整个平台通用）＋ 站点备注（个别站点 / 共用账号的备注）
+  $('pnote').hidden = !c?.platform_note;
+  $('pnote').replaceChildren(...(c?.platform_note ? [el('strong', { textContent: '平台备注　' }), c.platform_note] : []));
+  $('note').hidden = !c?.note;
+  $('note').replaceChildren(...(c?.note ? [el('strong', { textContent: c.site === SHARED ? '共用账号备注　' : '站点备注　' }), c.note] : []));
   $('meta').textContent = c?.exists ? `更新 ${c.updated_by} · ${fmt(c.updated_at)}` : '';
   const sh = s === SHARED;
   const ps = sh ? `${pName(platform)} · ${SHARED_LABEL}` : `${pName(platform)} / ${s}`;

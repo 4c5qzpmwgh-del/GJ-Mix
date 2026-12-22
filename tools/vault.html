@@ -118,6 +118,7 @@
               <button data-c="acc" type="button" class="copy-btn">复制</button></div>
             <div class="result-row"><span class="label">密码 <b>PWD</b></span><span id="pw" class="val">—</span>
               <span class="btn-pair"><button id="eye" type="button" class="copy-btn">显示</button><button data-c="pw" type="button" class="copy-btn">复制</button></span></div>
+            <p id="pnote" class="notice note pnote" hidden></p>
             <p id="note" class="notice note" hidden></p>
           </div>
         </div>
@@ -200,7 +201,7 @@
           <input id="pf-url" placeholder="https://…" autocomplete="off" spellcheck="false">
           <div class="hint">可用 <code>{account}</code>（账号）或 <code>{site}</code>（站点名称）。例：<code>https://www.pg-bo.net/#/login?code={account}</code>；登录页固定的话直接填网址即可。</div>
           <label class="field-label t-eyebrow" for="pf-note">备注</label>
-          <input id="pf-note" placeholder="例如：需要 Google 验证码" autocomplete="off">
+          <textarea id="pf-note" rows="3" placeholder="例如：需要 Google 验证码；可以换行，查询这个平台时会显示在结果下方"></textarea>
           <p id="pf-preview" class="status"></p>
           <div class="actions">
             <button id="pf-cancel" type="button" class="btn btn-outline" hidden>取消编辑</button>

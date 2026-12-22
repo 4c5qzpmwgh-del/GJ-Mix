@@ -411,7 +411,7 @@ async function listPlatforms(env) {
 async function getPlatform(env, raw) {
   const id = normalizePlatform(raw);
   if (!id) fail(400, '请先选择平台');
-  const p = await env.DB.prepare('SELECT id, name, url_tpl, acc_tpl, shared FROM platforms WHERE id = ?').bind(id).first();
+  const p = await env.DB.prepare('SELECT id, name, url_tpl, acc_tpl, note, shared FROM platforms WHERE id = ?').bind(id).first();
   if (!p) fail(404, '找不到这个平台');
   return { ...p, shared: !!p.shared };
 }
@@ -434,7 +434,7 @@ async function savePlatform(env, me, body) {
   const url_tpl = tplUrl(String(body.url_tpl ?? '').trim().slice(0, 300));
   const acc_tpl = shared ? '{site}' : String(body.acc_tpl ?? '').trim().slice(0, 100) || '{site}';
   if (!acc_tpl.includes('{site}')) fail(400, '账号格式必须包含 {site}，例如 {site} 或 zf349{site}');
-  const note = String(body.note ?? '').trim().slice(0, 300) || null;
+  const note = String(body.note ?? '').trim().slice(0, 1000) || null;
   const old = await env.DB.prepare('SELECT shared FROM platforms WHERE id = ?').bind(id).first();
   if (body.create && old) fail(409, `平台代号 ${id} 已经存在`);
   if (!body.create && !old) fail(404, '找不到这个平台');
@@ -497,6 +497,7 @@ async function getSite(env, rawPlatform, raw) {
     url: row?.url || d.url,
     custom: { account: row?.account || '', url: row?.url || '' },
     note: row?.note || '',
+    platform_note: p.note || '',
     updated_at: row?.updated_at ?? null,
     updated_by: row?.updated_by ?? null,
   });
