@@ -227,9 +227,13 @@
         <label class="field-label t-eyebrow">导入到哪个平台</label>
         <div id="imp-plist" class="pill-list"></div>
         <label class="field-label t-eyebrow" for="imp-text">贴上资料</label>
-        <textarea id="imp-text" rows="8" spellcheck="false" autocapitalize="off"
-          placeholder="每个站点两行：第一行「登录账号 站点名称」，第二行密码&#10;545001  dsgstable&#10;kEXyq…&#10;&#10;也可以一行写完：「站点名称 密码」或「登录账号 站点名称 密码」"></textarea>
-        <div class="hint">账号可省略（省略时照平台的账号格式推算）。空白行会自动略过。资料只在按下「导入」后送出，并在服务器加密保存。</div>
+        <textarea id="imp-text" rows="10" spellcheck="false" autocapitalize="off"
+          placeholder="每个站点两行：第一行「登录账号 站点名称」，第二行密码&#10;545001  dsgstable&#10;kEXyq…&#10;&#10;要带网址、备注时用表格（从 Excel 复制，或用 | 分隔）：&#10;账号 | 站点 | 密码 | 网址 | 备注&#10;kefu001 | 测试站 | 123456 | https://backend.example.net |&#10;kefu | 正式站 | 123456 | https://example.com/#/home/login | Duty 使用 kefu 处理撤单"></textarea>
+        <div class="hint">
+          <b>空白分隔</b>：「账号 站点」换行「密码」，或一行「站点 密码」/「账号 站点 密码」。<br>
+          <b>表格</b>：栏位依序 账号 | 站点 | 密码 | 网址 | 备注（账号、网址、备注可留空）。第一行放标题时顺序不限，例如直接从 Excel 复制含「环境 / 网址 / 账号 / 密码 / 备注」标题的范围；储存格内换行的备注会保留，「密码：」前缀会自动去掉。<br>
+          站点名称可用中文，例如「测试站」「正式站」。资料只在按下「导入」后送出，并在服务器加密保存。
+        </div>
         <p id="imp-sum" class="status"></p>
         <div id="imp-preview" class="imp-preview"></div>
         <div class="actions">

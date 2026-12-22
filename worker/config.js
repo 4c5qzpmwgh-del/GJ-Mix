@@ -39,10 +39,10 @@ export function deriveSite(platform, site, custom) {
 // 全平台共用的账号密码存成这个保留站点名称（一般站点名称不会用到）
 export const SHARED_SITE = '_all';
 
-// 站点名称：去掉空白、转小写，只允许英数与 . _ -
+// 站点名称：去掉空白、英文转小写；允许中英文（含其他语言文字）、数字与 . _ -，例如 dsgnb90、测试站
 export function normalizeSite(raw) {
-  const s = String(raw ?? '').replace(/\s/g, '').toLowerCase();
-  return /^[a-z0-9._-]{1,64}$/.test(s) ? s : null;
+  const s = String(raw ?? '').replace(/\s/g, '').toLowerCase().normalize('NFC');
+  return /^[\p{L}\p{N}._-]{1,64}$/u.test(s) ? s : null;
 }
 
 // 平台代号：小写英数与 _ -，例如 pg、cq9、jdb

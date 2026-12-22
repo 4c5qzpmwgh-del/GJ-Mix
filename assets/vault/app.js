@@ -438,29 +438,93 @@ function updatePlatformPreview() {
 }
 
 // ---------------------------------------------------------------- 批量导入
-// 支持的格式（空白或 Tab 分隔，空白行略过）：
+// 支持两种贴法：
+// 一、空白分隔（空白行略过）
 //   两行一笔：「账号 站点」换行「密码」
 //   一行一笔：「站点 密码」或「账号 站点 密码」
-const SITE_RE = /^[a-z0-9._-]{1,64}$/;
-function parseImport(text) {
-  const lines = text.split(/\r?\n/).map((l, i) => ({ n: i + 1, t: l.trim().split(/\s+/).filter(Boolean) })).filter(l => l.t.length);
+// 二、表格（从 Excel 复制，或用 | 分隔）：栏位依序为 账号 | 站点 | 密码 | 网址 | 备注
+//   第一行可以放标题（站点 / 账号 / 密码 / 网址 / 备注，顺序不限）；Excel 储存格里换行的备注也可以
+const SITE_RE = /^[\p{L}\p{N}._-]{1,64}$/u;
+const COLS = ['account', 'site', 'pw', 'url', 'note'];
+const HEAD = [
+  [/^(站点|站點|站点名称|站點名稱|环境|環境|site)$/i, 'site'],
+  [/^(账号|帳號|登录账号|登入帳號|account|acc)$/i, 'account'],
+  [/^(密码|密碼|password|pwd|pw)$/i, 'pw'],
+  [/^(网址|網址|后台网址|後台網址|后台|後台|url|link)$/i, 'url'],
+  [/^(备注|備註|说明|說明|note|remark)$/i, 'note'],
+];
+const headOf = c => HEAD.find(([re]) => re.test(c.trim()))?.[1];
+
+// 依分隔符切成表格；Tab 模式支持 Excel 的 "…" 引号（储存格内换行）
+function splitTable(text, sep) {
+  const rows = []; let row = [], cell = '', q = false, start = 1, line = 1;
+  const push = () => { row.push(cell); cell = ''; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') q = false;
+      else { if (ch === '\n') line++; cell += ch; }
+    } else if (ch === '"' && sep === '\t' && cell === '') q = true;
+    else if (ch === sep) push();
+    else if (ch === '\n') { push(); rows.push({ n: start, c: row }); row = []; line++; start = line; }
+    else if (ch !== '\r') cell += ch;
+  }
+  push(); rows.push({ n: start, c: row });
+  return rows.map(r => ({ n: r.n, c: r.c.map(x => x.replace(/\r/g, '').trim()) })).filter(r => r.c.some(Boolean));
+}
+
+const cleanPw = v => String(v || '').replace(/^\s*(密码|密碼|password|pwd)\s*[:：]\s*/i, '').replace(/\s/g, '');
+
+function parseTable(text, sep) {
+  const table = splitTable(text, sep);
+  let cols = COLS;
+  const heads = table[0]?.c.map(headOf);
+  if (heads && heads.filter(Boolean).length >= 2) { cols = heads; table.shift(); }
   const rows = [], bad = [];
-  for (let i = 0; i < lines.length; i++) {
-    const { n, t } = lines[i];
-    const next = lines[i + 1];
-    let row = null;
-    if (t.length === 2 && next && next.t.length === 1) { row = { account: t[0], site: t[1], pw: next.t[0] }; i++; }
-    else if (t.length === 3) row = { account: t[0], site: t[1], pw: t[2] };
-    else if (t.length === 2) row = { site: t[0], pw: t[1] };
-    else { bad.push({ n, msg: t.length === 1 ? '这一行只有一个值，找不到对应的站点' : '栏位太多，无法判断' }); continue; }
-    row.site = row.site.toLowerCase();
-    if (!SITE_RE.test(row.site)) { bad.push({ n, msg: `站点名称「${row.site}」格式不对` }); continue; }
-    row.n = n;
-    rows.push(row);
+  for (const { n, c } of table) {
+    const r = {};
+    cols.forEach((k, i) => { if (k && c[i]) r[k] = c[i]; });
+    if (cols === COLS && c.length > COLS.length) r.note = c.slice(4).filter(Boolean).join(' ');
+    r.site = String(r.site || '').replace(/\s/g, '').toLowerCase();
+    r.pw = cleanPw(r.pw);
+    if (!r.site) { bad.push({ n, msg: '缺少站点名称' }); continue; }
+    if (!SITE_RE.test(r.site)) { bad.push({ n, msg: `站点名称「${r.site}」格式不对（只能用中英文、数字或 . _ -）` }); continue; }
+    if (!r.pw) { bad.push({ n, msg: `${r.site}：缺少密码` }); continue; }
+    if (r.account && /\n/.test(r.account)) { bad.push({ n, msg: `${r.site}：账号只能有一个，其他账号请写在备注` }); continue; }
+    if (r.url && !/^https:\/\//i.test(r.url)) { bad.push({ n, msg: `${r.site}：网址必须以 https:// 开头` }); continue; }
+    rows.push({ n, site: r.site, account: r.account, pw: r.pw, url: r.url, note: r.note });
+  }
+  return { rows, bad };
+}
+
+function parseImport(text) {
+  const lines = text.split(/\r?\n/);
+  // 有任何一行用 | 或 Tab 切出 3 栏以上，就当表格处理
+  const sep = lines.some(l => l.split('|').length >= 3) ? '|' : lines.some(l => l.split('\t').length >= 3) ? '\t' : null;
+  let res;
+  if (sep) res = parseTable(text, sep);
+  else {
+    const ls = lines.map((l, i) => ({ n: i + 1, t: l.trim().split(/\s+/).filter(Boolean) })).filter(l => l.t.length);
+    const rows = [], bad = [];
+    for (let i = 0; i < ls.length; i++) {
+      const { n, t } = ls[i];
+      const next = ls[i + 1];
+      let row = null;
+      if (t.length === 2 && next && next.t.length === 1) { row = { account: t[0], site: t[1], pw: next.t[0] }; i++; }
+      else if (t.length === 3) row = { account: t[0], site: t[1], pw: t[2] };
+      else if (t.length === 2) row = { site: t[0], pw: t[1] };
+      else { bad.push({ n, msg: t.length === 1 ? '这一行只有一个值，找不到对应的站点' : '栏位太多；要带网址或备注请用表格格式（| 分隔或从 Excel 复制）' }); continue; }
+      row.site = row.site.toLowerCase();
+      if (!SITE_RE.test(row.site)) { bad.push({ n, msg: `站点名称「${row.site}」格式不对` }); continue; }
+      row.n = n;
+      rows.push(row);
+    }
+    res = { rows, bad };
   }
   const seen = new Set();
-  for (const r of rows) { if (seen.has(r.site)) bad.push({ n: r.n, msg: `站点 ${r.site} 重复` }); seen.add(r.site); }
-  return { rows, bad };
+  for (const r of res.rows) { if (seen.has(r.site)) res.bad.push({ n: r.n, msg: `站点 ${r.site} 重复` }); seen.add(r.site); }
+  return res;
 }
 
 function renderImportPills() {
@@ -478,7 +542,7 @@ async function updateImport() {
   impRows = bad.length ? [] : rows;
   const head = el('div', { className: 'imp-row head' },
     el('span', { textContent: '行' }), el('span', { textContent: '站点' }), el('span', { textContent: '登录账号' }),
-    el('span', { textContent: '密码' }), el('span', { textContent: '状态' }));
+    el('span', { textContent: '密码' }), el('span', { textContent: '网址 / 备注' }), el('span', { textContent: '状态' }));
   if (impPlatform && impSites.p !== impPlatform) {
     const p = impPlatform;
     const { sites } = await api('sites?p=' + encodeURIComponent(p));
@@ -493,6 +557,10 @@ async function updateImport() {
       el('span', { textContent: r.site }),
       el('span', { textContent: r.account || '（照格式推算）' }),
       el('span', { textContent: '•'.repeat(Math.min(r.pw.length, 8)) + ` ${r.pw.length}位` }),
+      el('span', { className: 'imp-extra', title: [r.url, r.note].filter(Boolean).join('\n') },
+        r.url ? el('span', { className: 'imp-url', textContent: r.url }) : '',
+        r.note ? el('span', { className: 'chip', textContent: '备注' }) : '',
+        !r.url && !r.note ? '—' : ''),
       el('span', { className: known.has(r.site) ? 'chip chip-accent' : 'chip chip-ok', textContent: known.has(r.site) ? '更新' : '新增' }))));
   const nNew = rows.filter(r => !known.has(r.site)).length;
   $('imp-sum').className = 'status' + (bad.length || !impPlatform ? ' warn' : '');
@@ -619,7 +687,7 @@ $('impf').onsubmit = run(async () => {
   const rows = impRows, p = impPlatform;
   if (!p || !rows.length) return;
   if (!await dialog(`确定把 ${rows.length} 笔站点导入 ${pName(p)}？已存在的站点会更新密码与账号。`)) return;
-  const r = await api('import', { platform: p, rows: rows.map(({ site, account, pw }) => ({ site, account, pw })) });
+  const r = await api('import', { platform: p, rows: rows.map(({ site, account, pw, url, note }) => ({ site, account, pw, url, note })) });
   $('imp-text').value = ''; impSites.p = '';
   await Promise.all([loadPlatforms(), loadSites(), loadLogs(true)]);
   await updateImport();

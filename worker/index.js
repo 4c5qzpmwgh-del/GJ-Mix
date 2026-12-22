@@ -485,7 +485,7 @@ async function deletePlatform(env, me, body) {
 async function getSite(env, rawPlatform, raw) {
   const p = await getPlatform(env, rawPlatform);
   const site = p.shared ? SHARED_SITE : normalizeSite(raw);
-  if (!site) fail(400, '站点名称只能用英文、数字或 . _ -');
+  if (!site) fail(400, '站点名称只能用中英文、数字或 . _ -（最多 64 字）');
   const row = await env.DB.prepare(
     'SELECT account, url, note, updated_at, updated_by FROM sites WHERE platform = ? AND site = ?').bind(p.id, site).first();
   const d = deriveSite(p, site, row?.account);
@@ -505,7 +505,7 @@ async function getSite(env, rawPlatform, raw) {
 async function siteKey(env, body) {
   const p = await getPlatform(env, body.platform);
   const site = p.shared ? SHARED_SITE : normalizeSite(body.site);
-  if (!site) fail(400, '站点名称只能用英文、数字或 . _ -');
+  if (!site) fail(400, '站点名称只能用中英文、数字或 . _ -（最多 64 字）');
   return { platform: p.id, site };
 }
 
@@ -581,7 +581,13 @@ async function importSites(env, me, body) {
     if (!site) fail(400, `第 ${i + 1} 笔：站点名称格式不对`);
     const pw = String(r?.pw ?? '').replace(/\s/g, '');
     if (!pw) fail(400, `第 ${i + 1} 笔（${site}）：缺少密码`);
-    return { site, pw, account: r?.account == null ? undefined : String(r.account) };
+    const out = { site, pw, account: r?.account == null ? undefined : String(r.account) };
+    if (r?.url != null && String(r.url).trim()) {
+      try { out.url = httpsUrl(String(r.url).trim()); }
+      catch (e) { fail(400, `第 ${i + 1} 笔（${site}）：${e.message}`); }
+    }
+    if (r?.note != null && String(r.note).trim()) out.note = String(r.note);
+    return out;
   });
   const dup = items.map(x => x.site).find((s, i, a) => a.indexOf(s) !== i);
   if (dup) fail(400, `站点 ${dup} 重复出现`);
