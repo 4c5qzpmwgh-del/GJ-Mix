@@ -199,12 +199,15 @@
         out.rank = r && r.k ? r.k.replace(/_.*/, '') : null; if (!r || r.d > 0.2) out.conf = Math.min(out.conf, 0.5);
       } else if (pp.ace || pp.n === 1) out.rank = 'A';
       else if (pp.n >= 2 && pp.n <= 10) {
-        out.rank = String(pp.n);
-        if (rankV && rankV.k && rankV.k.replace(/_.*/, '') !== out.rank && rankV.d < 0.1) out.why.push(`角落字像 ${rankV.k}`);
+        // 以左上角的点数字为准（梅花图案常黏在一起，数图案会少算）；角落字不清楚才用图案数
+        const ck = rankV && rankV.k ? rankV.k.replace(/_.*/, '') : null;
+        if (ck && rankV.d < 0.1 && /^([2-9]|10)$/.test(ck)) { out.rank = ck; if (ck !== String(pp.n)) out.why.push(`图案数 ${pp.n}`); }
+        else out.rank = String(pp.n);
       }
     }
     if (!out.rank && rankV && rankV.k) { out.rank = rankV.k.replace(/_.*/, ''); if (rankV.d > 0.16) out.conf = Math.min(out.conf, 0.5); }
     if (!out.rank || !out.suit) out.conf = 0;
+    out.dist = { suit: suitV && suitV.d, rank: rankV && rankV.d };
     return out;
   }
 

@@ -722,7 +722,7 @@
     let timer;
     function scheduleCompute() { clearTimeout(timer); timer = setTimeout(compute, 180); }
 
-    const normType = s => String(s ?? '').replace(/\s|·.*$/g, '').replace(/点$/, '点');
+    const normType = s => String(s ?? '').replace(/\s|·.*$/g, '').replace(/点$/, '点').replace(/^(无牛|没有牛|没牛)$/, '没牛');
     function cmpMoney(calc, slipRaw) {
       const s = B.num(slipRaw); if (isNaN(s)) return null;
       const c = B.tr2(calc); const d = Math.abs(c - s);
