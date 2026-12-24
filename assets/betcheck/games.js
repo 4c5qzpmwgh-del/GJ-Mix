@@ -914,7 +914,7 @@
       return { src: r, cells: {
         who: esc(r.id || '玩家' + (i + 1)), type: `${r._e.name}·${r._e.mult}倍`, typeName: r._e.name,
         res: a > 0 ? '赢' : '输', stake: Math.abs(a), payout: a > 0 ? a * 2 - k : 0, rake: k, pnl: a > 0 ? a - k : a,
-        cap: r._capped ? '√' : '--',
+        cap: (i === wi ? rows.some(o => o._capped) : false) ? '√' : '--', // 注单把「以小博大」标在赢家那列
       } };
     });
     return out;
@@ -931,11 +931,24 @@
       { t: '牌型倍数', table: tbl(['牌型', '倍数'], [['没牛 ~ 牛六', '1'], ['牛七 ~ 牛九', '2'], ['牛牛', '3'], ['四花牛 / 五花牛 / 四炸 / 五小牛', '4']]) },
       { t: '结算公式', p: ['A 房间底注、M 赢家牌型倍数、X 赢家下注倍数、Y 输家下注倍数。', '输家所输 = A × M × X × Y、输家本局携带、赢家本局携带 三者取最小值。', '例：A×M×X×Y = 100，输家携带 1000，赢家携带 50 → 输家所输 50。', '赢家所赢 = 所有输家所输相加 − 抽水。抽水：赢家所赢金额 5%。', '防以小博大：带入多少，从每个输家身上最多赢多少（带入 80、3 个输家 → 最多 3 × 80 = 240）。'] },
       { t: '托管', p: ['托管后系统依设定自动下注、摊牌、匹配；实际最大可下注倍数小于设定时，自动下最大可下注倍数。'] },
+      { t: '注单栏位', p: ['牌型倍数：该玩家牌型对应的倍数；下注倍数：该玩家选的倍数。', '输家：投注 = 所输金额（已与双方携带取最小），派彩 0，盈亏 = −投注。', '赢家：投注 = 所有输家所输相加；抽水 = 投注 × 5%；盈亏 = 投注 − 抽水；派彩 = 投注 × 2 − 抽水。', '以小博大：有输家被携带上限截断时，标在赢家那列（√）。', '⚠ 赢家的「有效下注」：样本为 282.6 → 56.52（= 投注 ÷ 5，刚好也是输家人数），规则未写明，暂不比对。'] },
     ],
     inputs: [
       { type: 'num', key: 'base', label: '房间底注' },
-      { type: 'seats', key: 'seats', rows: 5, cols: pvpCols([{ key: 'bet', label: '下注倍数', type: 'num', w: 60 }]), cardN: 5 },
+      { type: 'seats', key: 'seats', rows: 6, cols: pvpCols([{ key: 'bet', label: '下注倍数', type: 'num', w: 60 }]), cardN: 5 },
     ],
+    // 注单样本（初级房，底注 4；11000273 游戏前余额 26.6 → 只输 26.6）
+    sample: {
+      room: '初级房', base: '4',
+      seats: [
+        { id: '3290284', hand: '♥5 ♥A ♠4 ♥7 ♠J', bet: 2, s_type: '牛七', s_stake: 64, s_payout: 0, s_rake: 0, s_pnl: -64 },
+        { id: '5099668', hand: '♦4 ♣10 ♦J ♦9 ♣9', bet: 4, s_type: '无牛', s_stake: 128, s_payout: 0, s_rake: 0, s_pnl: -128 },
+        { id: '7765822', hand: '♦10 ♣K ♥K ♠6 ♣6', bet: 1, s_type: '牛二', s_stake: 32, s_payout: 0, s_rake: 0, s_pnl: -32 },
+        { id: '8087484', hand: '♥Q ♥10 ♠10 ♠5 ♦7', bet: 1, s_type: '牛二', s_stake: 32, s_payout: 0, s_rake: 0, s_pnl: -32 },
+        { id: '11000273', hand: '♠K ♣8 ♦2 ♣A ♥3', bet: 1, bal: 26.6, s_type: '牛四', s_stake: 26.6, s_payout: 0, s_rake: 0, s_pnl: -26.6 },
+        { id: '8350501', hand: '♦Q ♠7 ♦3 ♦6 ♥2', bet: 4, s_type: '牛八', s_stake: 282.6, s_payout: 551.07, s_rake: 14.13, s_pnl: 268.47 },
+      ],
+    },
     compute: v => winnerTakes(v, { mf: B.NIU_MULT.qz.f, useBet: true, formula: '输家所输 = 底注 A × 赢家牌型倍数 M × 赢家下注倍数 X × 输家下注倍数 Y，再与双方携带取最小' }),
   });
 

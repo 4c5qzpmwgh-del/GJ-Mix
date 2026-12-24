@@ -235,6 +235,7 @@
     if (/[盈亏]/.test(t)) return 's_pnl';
     if (/以小|博/.test(t)) return 'cap';
     if (/身/.test(t)) return 'role';
+    if (/型倍|牌型.*数/.test(t)) return 'tmult'; // 通比牛牛「牌型倍数」，不填
     if (/型/.test(t)) return 's_type';
     if (/^牌$/.test(t)) return 'hand';
     if (/ID|玩家/i.test(t)) return 'id';
@@ -325,7 +326,7 @@
         let v;
         if ((v = kv(/^游戏$/))) res.info.game = v;
         if ((v = kv(/^房间$/)) && /房|场|体验|初级|中级|高级|至尊|王者/.test(v)) res.info.room = /[房场]$/.test(v) ? v : v + '房';
-        if ((v = kv(/玩家ID|^玩家$/)) && /^\d{4,}$/.test(v)) res.info.pid = v;
+        if ((v = kv(/玩家[I1l|]?D|^玩家$/i)) && /^\d{4,}$/.test(v)) res.info.pid = v;
         if ((v = kv(/前.*额|前余/)) && toNum(v) !== null) res.info.before = toNum(v);
         if ((v = kv(/后.*额|后余/)) && toNum(v) !== null) res.info.after = toNum(v);
         if (/^房间$/.test(ln.cells[0].t) && ln.cells.slice(1).every(c => NUM_RE.test(c.t)) && ln.cells.length >= 4) {
@@ -353,6 +354,13 @@
           if (ty) row.s_type = ty;
           const nums = ln.cells.slice(ri + 1).filter(c => NUM_RE.test(c.t)).map(c => c.t);
           if (nums.length >= 7) ['grab', 'bet', 's_stake', 'valid', 's_payout', 's_rake', 's_pnl'].forEach((k, j) => { row[k] = nums[j]; });
+        } else if (ln.cells[1] && !NUM_RE.test(ln.cells[1].t) && /[牛点對对公杠豹王\u4e00-\u9fa5]/.test(ln.cells[1].t)) {
+          // 没有「身份」栏（如通比牛牛）：牌型、牌型倍数、下注倍数、投注、有效下注、派彩、抽水、盈亏
+          const nums = ln.cells.slice(2).map(c => c.t.replace(/^\+/, '')).filter(t => NUM_RE.test(t));
+          if (nums.length === 7) {
+            row.s_type = ln.cells[1].t;
+            ['tmult', 'bet', 's_stake', 'valid', 's_payout', 's_rake', 's_pnl'].forEach((k, j) => { row[k] = nums[j]; });
+          }
         }
         // ② 表头位置补上其余栏位
         if (header) {
