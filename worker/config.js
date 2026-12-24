@@ -50,3 +50,10 @@ export function normalizePlatform(raw) {
   const s = String(raw ?? '').trim().toLowerCase();
   return /^[a-z0-9_-]{1,32}$/.test(s) ? s : null;
 }
+
+// IP 允许名单：只有这些对外 IP 能打开工具台（网页与 /api 都包含）
+// 也可以在 Cloudflare → Worker → Settings → Variables 设 ALLOWED_IPS（逗号分隔，可写 1.2.3.0/24），会与这里合并
+export const ALLOWED_IPS = [
+  '211.22.90.109',
+  '122.147.169.136',
+];

@@ -84,7 +84,13 @@ npm run build:css
 3. D1 已绑定原本的 `site-vault` 数据库，账号、站点、记录全部沿用
 4. 首次建立管理员才需要 `SETUP_TOKEN`；数据库已有管理员时不需要
 
-之后推到 `main` 会自动重新部署。若从 GitHub Pages 打开，站点密码库会提示改用 Cloudflare 网址（GitHub Pages 没有 API）。
+之后推到 `main` 会自动重新部署。
+
+### IP 限制
+
+- 只有允许名单内的对外 IP 能打开工具台（网页与 `/api/*` 都包含）；其他 IP 会看到「无权限存取」页，并显示自己的 IP。
+- 名单在 `worker/config.js` 的 `ALLOWED_IPS`。不改程序也能加：Cloudflare → Worker → Settings → Variables 新增 `ALLOWED_IPS`（逗号分隔，可写 `1.2.3.0/24`），会与程序里的名单合并。
+- GitHub Pages 的所有页面都会转到 `moved.html`（「请改用公司网址」）。仓库是公开的，原始码仍可在 GitHub 看到；站点密码库的资料只在 Cloudflare 的数据库里。
 
 本地测试：
 

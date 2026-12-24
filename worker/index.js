@@ -1,4 +1,4 @@
-import { deriveSite, normalizeSite, normalizePlatform, SEED_PLATFORMS, SHARED_SITE } from './config.js';
+import { deriveSite, normalizeSite, normalizePlatform, SEED_PLATFORMS, SHARED_SITE, ALLOWED_IPS } from './config.js';
 
 const SESSION_TTL = 12 * 3600 * 1000;      // 登录有效 12 小时
 const USER_MAX_FAILS = 5;                   // 同一账号连续错 5 次
@@ -181,9 +181,35 @@ async function upgradeSchema(env) {
 }
 
 // ---------------------------------------------------------------- 路由
+// ---------------------------------------------------------------- IP 限制
+const ip4 = s => { const p = s.split('.').map(Number); return p.length === 4 && p.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ? ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3] : null; };
+function ipAllowed(ip, env) {
+  const list = [...ALLOWED_IPS, ...String(env.ALLOWED_IPS || '').split(/[\s,]+/)].map(s => s.trim()).filter(Boolean);
+  return list.some(rule => {
+    if (rule === ip) return true;
+    const [net, bits] = rule.split('/');
+    const a = ip4(ip), b = ip4(net), n = Number(bits);
+    if (a == null || b == null || !bits || !(n >= 0 && n <= 32)) return false;
+    const mask = n === 0 ? 0 : (~0 << (32 - n)) >>> 0;
+    return ((a & mask) >>> 0) === ((b & mask) >>> 0);
+  });
+}
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function denied(ip, api) {
+  if (api) return json({ error: '此网络无权限使用（IP 未在允许名单）' }, 403);
+  const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>无权限存取 · GJ 运营工具台</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4EFE6;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1a1a1a}
+.box{max-width:460px;margin:24px;padding:28px 30px;background:#fff;border:2px solid #111;border-top:6px solid #E4570F}
+h1{margin:0 0 10px;font-size:22px}p{margin:8px 0;line-height:1.7;color:#444}code{background:#F4EFE6;padding:2px 6px;font-size:15px;color:#111}</style></head>
+<body><div class="box"><h1>无权限存取</h1><p>GJ 运营工具台只限公司网络使用，请在公司网络（或公司 VPN）下开启。</p><p>你目前的 IP：<code>${escHtml(ip || '未知')}</code></p><p>若你在公司网络仍看到此页，请把上面的 IP 提供给管理员加入允许名单。</p></div></body></html>`;
+  return new Response(html, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const ip = req.headers.get('cf-connecting-ip') || '';
+    if (!ipAllowed(ip, env)) return denied(ip, url.pathname.startsWith('/api/'));
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       return await route(req, env, url, ctx);
