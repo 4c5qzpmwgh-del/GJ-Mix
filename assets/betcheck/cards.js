@@ -38,7 +38,8 @@
     const x0 = cx0 + 3, x1 = cx1 - 2, w = x1 - x0, colW = w;
     const mask = new Uint8Array(w * H);
     // 截图上下边缘常有整条白边，会把牌和背景连在一起，先切掉
-    const blank = y => { for (let x = x0; x < x1; x++) if (lum(rgba, (y * W + x) * 4) < 205) return false; return true; };
+    // 也把边缘的单色细线（视窗外框的灰线）一起切掉，否则白边会被灰线挡住切不到
+    const blank = y => { let lo = 255, hi = 0; for (let x = x0; x < x1; x++) { const v = lum(rgba, (y * W + x) * 4); if (v < lo) lo = v; if (v > hi) hi = v; } return lo >= 205 || hi - lo < 12; };
     let T0 = 0, B0 = H - 1; while (T0 < H && blank(T0)) T0++; while (B0 > T0 && blank(B0)) B0--;
     T0 += 2; B0 -= 2;
     for (let y = T0; y <= B0; y++) for (let x = 0; x < w; x++) { const i = (y * W + x + x0) * 4; mask[y * w + x] = lum(rgba, i) >= 205 ? 1 : 0; }

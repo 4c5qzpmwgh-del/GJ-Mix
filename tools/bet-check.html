@@ -690,6 +690,9 @@
         // 没被填到的空白列，身份改回闲，避免多个庄
         const ocrIds = new Set(res.rows.map(o => o.id));
         rows.forEach((r, i) => { if (!ocrIds.has(String(r.id || '').trim()) && empty(r) && r.role === '庄' && res.rows.some(o => o.role === '庄')) r.role = '闲'; });
+        // 注单几位玩家就留几列：去掉最后面完全空白的列（如抢庄牛牛只有 4 位时的第 5 列）
+        const blankRow = r => Object.keys(r).every(k => k === 'role' || !String(r[k] ?? '').trim());
+        while (rows.length > res.rows.length && blankRow(rows[rows.length - 1])) rows.pop();
         if (res.info.pid && res.info.before != null && has('bal')) {
           const i = rows.findIndex(r => String(r.id || '').trim() === res.info.pid);
           if (i >= 0) { set(`${seatsF.key}.${i}.bal`, res.info.before); notes.push(`玩家 ${res.info.pid} 的「游戏前余额」${res.info.before} 填入带入`); }
