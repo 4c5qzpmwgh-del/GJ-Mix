@@ -380,7 +380,19 @@
           if (NUM_RE.test(t)) row[k] = t; else delete row[k];
         });
         if (row.role && !/^[闲庄]$/.test(row.role)) row.role = /庄/.test(row.role) ? '庄' : /闲/.test(row.role) ? '闲' : undefined;
-        if (row.s_type) row.s_type = row.s_type.replace(/\s/g, '');
+        if (row.s_type) {
+          row.s_type = row.s_type.replace(/\s/g, '');
+          // 「牛」常被认成 于 / 午 / 干 / 千 / 丰 / 斗 / 生（如 牛一 → 于一）
+          row.s_type = row.s_type.replace(/^[于午干千丰半斗生牜](?=[一二三四五六七八九牛]$)/, '牛');
+        }
+        // 输家（派彩 0、抽水 0）的盈亏应为 −投注；多认出一个数字（如 −15 → −195）时依投注修正并提示
+        if (row.s_stake != null && row.s_pnl != null && +row.s_payout === 0 && +row.s_rake === 0) {
+          const st = String(row.s_stake).replace(/,/g, ''), pl = String(row.s_pnl).replace(/^[+-]/, '').replace(/,/g, '');
+          if (+pl !== +st && pl.length === st.length + 1 && [...pl].some((_, j) => +(pl.slice(0, j) + pl.slice(j + 1)) === +st)) {
+            (res.fixes = res.fixes || []).push(`${row.id} 的盈亏辨识为 ${row.s_pnl}，与投注 ${st} 不合，已改为 -${st}（请对照截图）`);
+            row.s_pnl = '-' + st;
+          }
+        }
         if (!res.rows.some(r => r.id === row.id)) res.rows.push(row);
         idLines.push({ id: row.id, y: ln.y });
       }
