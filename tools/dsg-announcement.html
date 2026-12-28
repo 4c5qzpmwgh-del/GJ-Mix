@@ -861,6 +861,9 @@
           </button>
         </div>
 
+        <!-- 平台类型（如 BG 选「捕鱼」→ 公告显示【BG捕鱼】）：选到有类型的平台才出现 -->
+        <div class="form-group" id="platformTypeRow" style="display:none;"></div>
+
         <!-- 全平台维护模式：强制从左侧平台选择，此处不显示重复平台按键 -->
         <div id="platformSelectRow" style="display:none;">
           <div id="fullPlatformSelector" style="display:none;"></div>
@@ -1585,8 +1588,27 @@
       return noticeTitle;
     }
 
+    // 平台类型：选了之后公告里的平台名称改为「平台 + 类型」（例：BG + 捕鱼 →【BG捕鱼】）；要新增类型直接加在这里
+    const PLATFORM_TYPES = { 'BG': ['捕鱼'] };
+    const platformTypeChoice = {};
+    function renderPlatformTypeRow(pfList) {
+      const row = document.getElementById('platformTypeRow');
+      if (!row) return;
+      const list = pfList.filter(p => PLATFORM_TYPES[p]);
+      if (!list.length) { row.style.display = 'none'; row.innerHTML = ''; return; }
+      row.style.display = '';
+      row.innerHTML = list.map(p => `<label>${p} 类型</label>
+        <select class="form-control" data-pf-type="${p}">
+          <option value="">不指定（显示【${p}平台】）</option>
+          ${PLATFORM_TYPES[p].map(t => `<option value="${t}" ${platformTypeChoice[p] === t ? 'selected' : ''}>${t}（显示【${p}${t}】）</option>`).join('')}
+        </select>`).join('');
+      row.querySelectorAll('select[data-pf-type]').forEach(sel => sel.onchange = () => { platformTypeChoice[sel.dataset.pfType] = sel.value; renderAnnouncement(); });
+    }
+
     // 辅助：若平台名称后方已有「视讯/体育/彩票/棋牌/电子/捕鱼/平台」等字眼，则不再追加「平台」；否则自动补齐「平台」
     function formatPlatformWithSuffix(pfName) {
+      const t = platformTypeChoice[String(pfName || '').trim()];
+      if (t) pfName = String(pfName).trim() + t;
       const clean = String(pfName || '').trim();
       if (!clean) return '';
       if (/(?:平台|视讯|体育|彩票|棋牌|电子|捕鱼|电竞)$/.test(clean)) {
@@ -1612,6 +1634,7 @@
         } else {
           targetPlatforms = Array.from(fullMaintenancePlatforms);
         }
+        renderPlatformTypeRow(targetPlatforms);
         if (targetPlatforms.length === 0 || (selectedPlatform === 'ALL' && !document.getElementById('fullPlatformSelector').dataset.manualSelected)) {
           previewEl.value = '【提示】全平台维护模式下，请在左侧「1. 选择平台」中点击选择目标平台。';
           return;
@@ -1633,6 +1656,7 @@
 
       // 模式二：单一 / 指定游戏维护格式
       const selectedList = allGames.filter(g => selectedGameIds.has(g.id));
+      renderPlatformTypeRow(Array.from(new Set(selectedList.map(g => g.platform))));
       if (selectedList.length === 0) {
         previewEl.value = '【提示】请先在左侧勾选需要维护的游戏，或点击顶部「导入维护 Excel」自动侦测匹配已有游戏。';
         return;
