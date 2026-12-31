@@ -201,7 +201,7 @@
       const good = list.filter(c => !c.bad);
       const line = c => c.yRel != null ? Math.round(c.yRel / c.card.w) : Math.round(c.card.fy / c.card.w);
       good.sort((p, q) => (p.yRel != null && q.yRel != null ? line(p) - line(q) : 0) || p.card.x - q.card.x);
-      row.cards = good.map(c => ({ t: SUIT_CH[c.suit] + c.rank, conf: c.conf, cut: !!(c.card.cutT || c.card.cutB) }));
+      row.cards = good.map(c => ({ t: c.rank === '王' ? (c.suit === 'big' ? '大王' : '小王') : SUIT_CH[c.suit] + c.rank, conf: c.conf, cut: !!(c.card.cutT || c.card.cutB) }));
       row.hand = row.cards.map(c => c.t).join(' ');
       row.cardsBad = list.length - good.length;
     });
@@ -350,7 +350,11 @@
         const ri = ln.cells.findIndex(c => /^[闲庄]$/.test(c.t));
         if (ri > 0) {
           row.role = ln.cells[ri].t;
-          const ty = ln.cells.slice(1, ri).map(c => c.t).join('');
+          // 身份前面：牌型（癞子牛牛等还有一栏「牌型倍数」数字，分开放）
+          const pre = ln.cells.slice(1, ri);
+          const tm = pre.length > 1 && /^\d{1,2}$/.test(pre[pre.length - 1].t) ? pre.pop().t : null;
+          if (tm) row.tmult = tm;
+          const ty = pre.map(c => c.t).join('');
           if (ty) row.s_type = ty;
           const nums = ln.cells.slice(ri + 1).filter(c => NUM_RE.test(c.t)).map(c => c.t);
           if (nums.length >= 7) ['grab', 'bet', 's_stake', 'valid', 's_payout', 's_rake', 's_pnl'].forEach((k, j) => { row[k] = nums[j]; });
@@ -382,6 +386,9 @@
         if (row.role && !/^[闲庄]$/.test(row.role)) row.role = /庄/.test(row.role) ? '庄' : /闲/.test(row.role) ? '闲' : undefined;
         if (row.s_type) {
           row.s_type = row.s_type.replace(/\s/g, '');
+          // 牌型和「牌型倍数」黏在一起（牛四4、牛牛10）：拆开
+          const m = row.s_type.match(/^(\D*[\u4e00-\u9fa5])(\d{1,2})$/);
+          if (m) { row.s_type = m[1]; if (row.tmult == null) row.tmult = m[2]; }
           // 「牛」常被认成 于 / 午 / 干 / 千 / 丰 / 斗 / 生（如 牛一 → 于一）
           row.s_type = row.s_type.replace(/^[于午干千丰半斗生牜](?=[一二三四五六七八九牛]$)/, '牛');
         }

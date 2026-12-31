@@ -162,11 +162,11 @@
     if (flush && straight) return { lvl: 24, sub: rs.slice().reverse() };
     if (counts[0] === 4) return { lvl: 23, sub: [rk(4)] };
     if (cards.every(c => c.r < 5) && total <= 10) return { lvl: 22 };
-    if (counts[0] === 3 && counts[1] === 2) return { lvl: 21, sub: [rk(3)] };
+    if (counts[0] === 3 && counts[1] === 2) return { lvl: 21, sub: [rk(3), rk(2)] };
     if (cards.every(c => c.r >= 11)) return { lvl: 20 };
     if (flush) return { lvl: 19, sub: rs.slice().reverse() };
     if (cards.filter(c => c.r >= 11).length === 4 && cards.some(c => c.r === 10)) return { lvl: 18 };
-    if (straight) return { lvl: 17 };
+    if (straight) return { lvl: 17, sub: [rs[4]] };
     const t = findTriple(cards, v);
     if (!t) return { lvl: 0 };
     const n = total % 10;
@@ -188,16 +188,22 @@
     const lvl = best.e.lvl;
     const name = LZ[lvl] ? LZ[lvl][0] : lvl === 0 ? '没牛' : '牛' + CN[lvl];
     const mult = LZ[lvl] ? LZ[lvl][1] : lvl === 0 ? 1 : lvl;
-    // 比牌键：特殊牌型时王不参与比最大单张；普通牌型 大王>小王>K>…>A
+    // 比牌键（官方帮助「牌型大小」）：
+    //  氢弹牛 / 炸弹：比炸弹点数。同花顺：先比顺子大小，再比花色（王不参与）。
+    //  葫芦牛：先比三条点数，再比对子点数，再比三条中的大小王（大王 > 小王 > 没有王）。
+    //  顺子牛：先比顺子大小，再比最大单牌（大王 > 小王 > K > … > A，王参与）。
+    //  五小牛 / 五花牛 / 同花牛 / 四花牛 / 没牛 ~ 牛牛：比最大单牌（大王 > 小王 > K > … > A），点数相同比花色。
     let tie;
     const mx = maxCardLowA(nat);
-    if ([25, 23, 21].includes(lvl)) tie = best.e.sub;
-    else if ([24, 19].includes(lvl)) tie = [...best.e.sub, mx ? suitPow(mx.s) : -1];
-    else if (lvl >= 17) tie = mx ? [mx.r, suitPow(mx.s)] : [0];
-    else {
-      const top = jokers.some(j => j.joker === 'big') ? 15 : jokers.length ? 14 : mx.r;
-      tie = [top, top > 13 ? 9 : suitPow(mx.s)];
-    }
+    const jtop = jokers.some(j => j.joker === 'big') ? 15 : jokers.length ? 14 : 0;
+    const top = jtop || (mx ? mx.r : 0), topSuit = jtop ? 9 : mx ? suitPow(mx.s) : -1;
+    if ([25, 23].includes(lvl)) tie = best.e.sub;
+    else if (lvl === 24) tie = [...best.e.sub, mx ? suitPow(mx.s) : -1];
+    else if (lvl === 21) {
+      const jt = Math.max(0, ...jokers.map((j, i) => bestSub[i] && bestSub[i].r === best.e.sub[0] ? (j.joker === 'big' ? 2 : 1) : 0));
+      tie = [...best.e.sub, jt];
+    } else if (lvl === 17) tie = [best.e.sub[0], top, topSuit];
+    else tie = [top, topSuit];
     const how = jokers.length ? `王牌代入 ${bestSub.map(cardTxt).join('、')}，组成最大牌型` : '';
     return { lvl, name, mult, key: [lvl, ...tie], how };
   }
