@@ -17,6 +17,7 @@
     .wrap { max-width: 1440px; margin: 0 auto; }
     button { font-family: var(--f-sans); }
 
+    [hidden] { display: none !important; } /* 「载入样本注单」等按钮在没有样本时要真的隐藏 */
     .btn {
       display: inline-flex; align-items: center; gap: 6px;
       font-size: 13px; font-weight: 700; padding: 7px 13px;
@@ -305,7 +306,7 @@
     function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1600); }
 
     /* ---------------- 侧栏 ---------------- */
-    const GROUPS = { '对战': '对战类 · 庄闲', '百人': '百人类', '转盘': '转盘类', '电子': '电子类 · 捕鱼 / 老虎机' };
+    const GROUPS = { '对战': '对战类 · 庄闲', '百人': '百人类' };
     $('side').innerHTML = Object.keys(GROUPS).map(g =>
       `<h4>${GROUPS[g]}</h4>` + GAMES.filter(x => x.group === g).map(x =>
         `<button class="g-btn" data-g="${x.id}">${x.name}${x.sample ? '<span class="s">样本</span>' : ''}</button>`).join('')).join('');
