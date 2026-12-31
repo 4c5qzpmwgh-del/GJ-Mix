@@ -208,27 +208,27 @@
     }
     if (!out.rank && rankV && rankV.k) { out.rank = rankV.k.replace(/_.*/, ''); if (rankV.d > 0.16) out.conf = Math.min(out.conf, 0.5); }
     // 大小王（癞子牛牛）：没有角落点数，左侧有直排的「JOKER」字母；有彩色为大王，灰黑为小王
-    if (!out.rank && !cut) { const jk = joker(rgba, W, H, card); if (jk) { out.rank = '王'; out.suit = jk; out.conf = 1; out.why.push(jk === 'big' ? '大王（彩色）' : '小王（灰黑）'); } }
+    if (!out.rank && !card.cutT) { const jk = joker(rgba, W, H, card); if (jk) { out.rank = '王'; out.suit = jk; out.conf = 1; out.why.push(jk === 'big' ? '大王（彩色）' : '小王（灰黑）'); } }
     if (!out.rank || !out.suit) out.conf = 0;
     out.dist = { suit: suitV && suitV.d, rank: rankV && rankV.d };
     return out;
   }
 
   function joker(rgba, W, H, card) {
-    const { x, w } = card, y = card.fy, h = card.fh;
-    // 左侧直条（JOKER 字母）：逐列看有没有深色，数出上下分开的字母段
-    const sx0 = Math.round(x + w * 0.1), sx1 = Math.round(x + w * 0.32), sy0 = Math.round(y + h * 0.05), sy1 = Math.round(y + h * 0.8);
+    const { x, w } = card, y = card.fy, h = card.fh, yEnd = card.y + card.h; // 下方被截断时只看得到 yEnd 以上
+    // 左侧直条（JOKER 字母）：逐列看有没有深色（大王的字是红色），数出上下分开的字母段
+    const sx0 = Math.round(x + w * 0.1), sx1 = Math.round(x + w * 0.32), sy0 = Math.round(y + h * 0.05), sy1 = Math.round(Math.min(y + h * 0.8, yEnd - 2));
     let groups = 0, on = false, gap = 0;
     for (let yy = sy0; yy < sy1; yy++) {
-      let d = false; for (let xx = sx0; xx < sx1; xx++) if (lum(rgba, (yy * W + xx) * 4) < 120) { d = true; break; }
+      let d = false; for (let xx = sx0; xx < sx1; xx++) { const i = (yy * W + xx) * 4; if (lum(rgba, i) < 120 || isRed(rgba, i)) { d = true; break; } }
       if (d) { if (!on) groups++; on = true; gap = 0; } else if (++gap >= 2) on = false;
     }
-    if (groups < 4 || groups > 7) return null;
+    if (groups < (card.cutB ? 3 : 4) || groups > 7) return null;
     // 右上角要是空白（一般牌的角落字在左上；王牌的右上没有东西）
     let ink = 0; for (let yy = Math.round(y + h * 0.04); yy < y + h * 0.2; yy++) for (let xx = Math.round(x + w * 0.75); xx < x + w * 0.95; xx++) if (lum(rgba, (yy * W + xx) * 4) < 150) ink++;
     if (ink > w * h * 0.004) return null;
     let col = 0, n = 0;
-    for (let yy = y; yy < y + h; yy += 2) for (let xx = x; xx < x + w; xx += 2) { const i = (yy * W + xx) * 4; n++; if (Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) - Math.min(rgba[i], rgba[i + 1], rgba[i + 2]) > 60) col++; }
+    for (let yy = y; yy < Math.min(y + h, yEnd); yy += 2) for (let xx = x; xx < x + w; xx += 2) { const i = (yy * W + xx) * 4; n++; if (Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) - Math.min(rgba[i], rgba[i + 1], rgba[i + 2]) > 60) col++; }
     return col / n > 0.02 ? 'big' : 'small';
   }
 
